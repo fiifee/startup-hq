@@ -102,7 +102,7 @@ export function DecisionRow({ decision: d, founders, me }: { decision: Decision;
   }
 
   return (
-    <li className={`arrive group px-4 py-3 [--mark-top:1.15rem] ${d.textAgent ? "ai-tint" : ""}`} style={{ ["--who" as string]: color }}>
+    <li id={`D-${d.number}`} className={`arrive group scroll-mt-6 px-4 py-3 [--mark-top:1.15rem] ${d.textAgent ? "ai-tint" : ""}`} style={{ ["--who" as string]: color }}>
       <div className="flex items-start gap-3">
         <span className="ref text-sm pt-0.5 w-10 shrink-0">D-{d.number}</span>
         <div className="flex-1 min-w-0">

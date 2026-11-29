@@ -71,6 +71,10 @@ Meetings are held in Estonian on Discord; Raiko produces the transcripts.
 - "Read the pitch deck in Drive" → `drive_search`, then `drive_read`.
 - Progress notes on a task → `comment_on_task` (append-only, never overwritten).
 
+Everything you write is read by busy people: one short lead line, then a `- ` bullet list
+(blank line before it), one point per bullet, actions with an owner and a date. Refer to
+items as T-12 / D-3 / E-4 / G-2 (they become links), using refs a tool returned, never guessed.
+
 ## Timeline: dates from WhatsApp
 
 The HFE WhatsApp digest (every 15 min) is where dates turn up. For each message that

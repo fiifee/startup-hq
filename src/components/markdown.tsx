@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -15,6 +16,39 @@ function rehypeNumberCheckboxes() {
   };
 }
 
+type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
+const REF = /\b([TDEG])-(\d+)\b|\n/g;
+const HREF: Record<string, string> = { T: "/tasks/", E: "/timeline/", G: "/goals/", D: "/decisions#D-" };
+
+/**
+ * T-12, D-3, E-4 and G-2 become links, and a single line break stays a line
+ * break (Markdown would join the lines). Code and existing links are left alone.
+ */
+export function remarkRefsAndBreaks() {
+  return (tree: MdNode) => {
+    const walk = (n: MdNode) => {
+      if (!n.children || n.type === "link") return;
+      n.children = n.children.flatMap((c) => {
+        if (c.type !== "text") {
+          walk(c);
+          return [c];
+        }
+        const text = c.value ?? "";
+        const out: MdNode[] = [];
+        let last = 0;
+        for (const m of text.matchAll(REF)) {
+          if (m.index > last) out.push({ type: "text", value: text.slice(last, m.index) });
+          out.push(m[0] === "\n" ? { type: "break" } : { type: "link", url: HREF[m[1]] + m[2], children: [{ type: "text", value: m[0] }] });
+          last = m.index + m[0].length;
+        }
+        if (last < text.length) out.push({ type: "text", value: text.slice(last) });
+        return out;
+      });
+    };
+    walk(tree);
+  };
+}
+
 /**
  * Markdown with GitHub extras. Pass `onToggle` (from a client component) to make
  * checklist boxes clickable; it receives the item's 0-based index in the text.
@@ -23,10 +57,10 @@ export function Markdown({ children, className = "", onToggle }: { children: str
   return (
     <div className={`prose-hq ${className}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkRefsAndBreaks]}
         rehypePlugins={[rehypeNumberCheckboxes]}
         components={{
-          a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+          a: ({ href, children }) => (href?.startsWith("/") ? <Link href={href}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a>),
           input: ({ type, checked, ...rest }) => {
             if (type !== "checkbox") return <input type={type} />;
             const index = Number((rest as Record<string, unknown>)["data-index"]);

@@ -1,4 +1,5 @@
 import { generateText, Output } from "ai";
+import { WRITING_RULES } from "./writing";
 import { z } from "zod";
 import { ai } from "./actor";
 import { modelFor, type Provider } from "./llm";
@@ -38,6 +39,7 @@ export async function processMeetingWithKey(userId: string, meetingId: string, p
       `Users: ${founders.map((f) => `${f.name ?? f.email} <${f.email}>`).join(", ")}.`,
       `Meeting date: ${meeting.date.toISOString().slice(0, 10)}. Resolve relative deadlines ("next Friday") against that date.`,
       formatInstruction(format),
+      WRITING_RULES,
     ].join("\n"),
     prompt: `Meeting: ${meeting.title}\n\nTranscript:\n${meeting.transcript.slice(0, 400_000)}`,
   });

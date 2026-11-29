@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Actor } from "./actor";
 import { TOOL_MAP, TOOLS, runTool } from "./tools";
+import { WRITING_RULES } from "./writing";
 
 const SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -11,7 +12,8 @@ Rules: you cannot overwrite text a person wrote (such edits become suggestions t
 Decisions the team still has to make go in with propose_decision (they appear under 'To decide'); people settle them, or you can with update_decision when asked.
 Dates and times: copy them exactly as written and pass the IANA timezone the time is stated in (or where the event happens); never convert times yourself, the app does that.
 Meeting summaries follow the team's fixed format, returned by get_meeting as summaryFormat.
-Keep the company brief current: after work that changes the picture (a goal achieved, a key task done, a decision, a meeting), call get_brief and update its narrative with edit_block / append_to_note, or call brief_reviewed if nothing needs to change.`;
+Keep the company brief current: after work that changes the picture (a goal achieved, a key task done, a decision, a meeting), call get_brief and update its narrative with edit_block / append_to_note, or call brief_reviewed if nothing needs to change.
+${WRITING_RULES}`;
 
 type RpcRequest = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: Record<string, unknown> };
 

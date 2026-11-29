@@ -5,6 +5,7 @@
  * actor so it shows whose AI did it.
  */
 import { z } from "zod";
+import { READABLE } from "./writing";
 import type { Actor } from "./actor";
 import { recentActivity } from "./services/activity";
 import { addAgendaItem, getAgenda, setAgendaItemDone } from "./services/agenda";
@@ -157,7 +158,7 @@ export const TOOLS: ToolDef[] = [
       'Create a task. Use status "proposed" for action items you inferred (e.g. from a meeting) so a user confirms them; use "todo" when a user asked you to add it. Link it to a goal when it serves one.',
     input: {
       title: z.string().min(1),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
       assignee: z.string().optional().describe('"me", a user\'s name or email'),
       due: date.optional(),
       priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
@@ -195,7 +196,7 @@ export const TOOLS: ToolDef[] = [
       tags: z.array(z.string()).optional(),
       goal: goalRef.nullable().optional().describe('Goal to link, or null to unlink'),
       title: z.string().optional(),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
       reason: z.string().optional().describe("Why, shown to the user when it becomes a suggestion"),
     },
     run: async (actor, a) => {
@@ -221,7 +222,7 @@ export const TOOLS: ToolDef[] = [
     name: "comment_on_task",
     title: "Comment on task",
     description: "Add a progress note or comment to a task. Writing @Name in it asks that teammate for input. Comments are never overwritten by AI.",
-    input: { task: taskRef, body: z.string().min(1) },
+    input: { task: taskRef, body: z.string().min(1).describe(READABLE) },
     run: async (actor, a) => {
       await addTaskComment(actor, a.task, a.body);
       return { ok: true };
@@ -266,7 +267,7 @@ export const TOOLS: ToolDef[] = [
       "Ask one or more teammates to look at a task, decision, event or note (\"can you check the questionnaire wording?\"). It shows on their Home under Needs you until they answer. Give exactly one of task / decision / event / note_id.",
     input: {
       to: z.array(z.string()).min(1).describe("Teammates' names or emails"),
-      question: z.string().min(1).describe("What you'd like them to look at, specific enough to answer without a meeting"),
+      question: z.string().min(1).describe(`What you'd like them to look at, specific enough to answer without a meeting. ${READABLE}`),
       task: taskRef.optional(),
       decision: z.union([z.string(), z.number()]).optional(),
       event: z.union([z.string(), z.number()]).optional(),
@@ -318,7 +319,7 @@ export const TOOLS: ToolDef[] = [
     name: "draft_answer",
     title: "Draft an answer",
     description: "Leave a draft answer to a request made to your user. They review and send it themselves; you cannot answer for them.",
-    input: { request: z.union([z.string(), z.number()]).describe('"A-3", 3 or the id'), draft: z.string().min(1) },
+    input: { request: z.union([z.string(), z.number()]).describe('"A-3", 3 or the id'), draft: z.string().min(1).describe(READABLE) },
     run: async (actor, a) => {
       await draftAnswer(actor, a.request, a.draft);
       return { ok: true, note: "Saved as a draft; your user sends it." };
@@ -464,7 +465,7 @@ export const TOOLS: ToolDef[] = [
       location: z.string().optional(),
       url: z.string().optional(),
       links: z.array(z.object({ label: z.string().optional(), url: z.string() })).optional().describe("Join link (Zoom/Teams/Meet) first, then registration, agenda, materials; copied exactly from the source"),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
     },
     run: async (actor, a) => {
       const tz = a.timezone ?? (await userTz(actor.userId));
@@ -487,7 +488,7 @@ export const TOOLS: ToolDef[] = [
       ends: z.string().nullable().optional(),
       location: z.string().optional(),
       links: z.array(z.object({ label: z.string().optional(), url: z.string() })).optional().describe("Replaces the whole list; include the existing links you keep"),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
       status: z.enum(["proposed", "confirmed", "dismissed"]).optional(),
       reason: z.string().optional(),
     },
@@ -533,7 +534,7 @@ export const TOOLS: ToolDef[] = [
     name: "add_event_note",
     title: "Add event note",
     description: "Add a note about an event (what was learned, who was met, follow-ups) on behalf of your user.",
-    input: { event: z.union([z.string(), z.number()]), body: z.string().min(1) },
+    input: { event: z.union([z.string(), z.number()]), body: z.string().min(1).describe(READABLE) },
     run: async (actor, a) => {
       await addEventNote(actor, a.event, a.body);
       return { ok: true };
@@ -585,7 +586,7 @@ export const TOOLS: ToolDef[] = [
     description: "Add a goal to the roadmap. horizon: now (this period), next, later.",
     input: {
       title: z.string().min(1),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
       horizon: z.enum(["now", "next", "later"]).optional(),
       target: date.optional(),
       owner: z.string().optional().describe('"me", a user\'s name or email'),
@@ -606,7 +607,7 @@ export const TOOLS: ToolDef[] = [
       target: date.nullable().optional(),
       owner: z.string().optional(),
       title: z.string().optional(),
-      description: z.string().optional(),
+      description: z.string().optional().describe(READABLE),
       reason: z.string().optional(),
     },
     run: async (actor, a) => {
@@ -642,7 +643,7 @@ export const TOOLS: ToolDef[] = [
     name: "create_note",
     title: "Create note",
     description: "Create a note from markdown. Blank lines separate blocks.",
-    input: { title: z.string().min(1), content: z.string().optional() },
+    input: { title: z.string().min(1), content: z.string().optional().describe(READABLE) },
     run: async (actor, a) => {
       const n = await createNote(actor, { title: a.title, content: a.content });
       return { id: n.id, title: n.title };
@@ -652,7 +653,7 @@ export const TOOLS: ToolDef[] = [
     name: "append_to_note",
     title: "Add to note",
     description: "Add markdown to a note, at the end or after a given block.",
-    input: { note_id: z.string(), content: z.string().min(1), after_block_id: z.string().optional() },
+    input: { note_id: z.string(), content: z.string().min(1).describe(READABLE), after_block_id: z.string().optional() },
     run: async (actor, a) => {
       const blocks = await appendToNote(actor, a.note_id, a.content, a.after_block_id);
       return { added: blocks.map((b) => b.id) };
@@ -778,7 +779,7 @@ export const TOOLS: ToolDef[] = [
         .array(
           z.object({
             title: z.string(),
-            description: z.string().optional(),
+            description: z.string().optional().describe(READABLE),
             assignee: z.string().optional().describe("User name or email"),
             due: date.optional(),
             priority: z.enum(["low", "normal", "high", "urgent"]).optional(),

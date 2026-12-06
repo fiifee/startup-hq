@@ -96,7 +96,7 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
       </Section>
 
       <Section id="profile" title="You">
-        <ProfileForm user={user} />
+        <ProfileForm user={user} theme={user.theme} />
       </Section>
 
       <Section id="timezone" title="Time zone">

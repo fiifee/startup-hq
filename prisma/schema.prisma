@@ -21,6 +21,7 @@ model User {
   name           String?
   image          String?
   color          String    @default("#4a6fa5")
+  theme          String    @default("paper")
   isOwner        Boolean   @default(false)
   googleSub      String?   @unique
   /// Let this user's own AI key do background work: summarise new transcripts,

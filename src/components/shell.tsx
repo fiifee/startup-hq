@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { BookOpen, CalendarClock, CalendarDays, CheckSquare, FileText, Home, ListChecks, Menu, Plus, Settings, X } from "lucide-react";
+import { BookOpen, CalendarClock, CalendarDays, CheckSquare, FileText, Home, ListChecks, Menu, Receipt, Plus, Settings, X } from "lucide-react";
 import { Avatar, firstName, type Founder } from "./people";
 import { openCapture } from "./capture";
 import { useShortcut } from "./shortcut";
@@ -15,6 +15,7 @@ const NAV = [
   { href: "/timeline", label: "Timeline", icon: CalendarClock },
   { href: "/brief", label: "Brief", icon: BookOpen },
   { href: "/cimit", label: "CIMIT", icon: ListChecks },
+  { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/docs", label: "Docs", icon: FileText },
 ];
 

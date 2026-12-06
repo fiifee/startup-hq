@@ -30,8 +30,9 @@ function Icon({ mimeType }: { mimeType: string }) {
 /**
  * Pick a file from the shared Drive folder instead of pasting links: browse
  * folders, search, or create a new Doc / Sheet / Slides (linked at once) or folder.
+ * With `onPick` the chosen file is handed back instead of linked, and nothing can be created.
  */
-export function DrivePicker({ target, linked, defaultName, onClose }: { target: Target; linked: string[]; defaultName?: string; onClose: () => void }) {
+export function DrivePicker({ target = {}, linked, defaultName, onClose, onPick }: { target?: Target; linked: string[]; defaultName?: string; onClose: () => void; onPick?: (file: Entry) => void }) {
   const [path, setPath] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +95,10 @@ export function DrivePicker({ target, linked, defaultName, onClose }: { target: 
 
   async function pick(f: Entry) {
     if (f.mimeType === FOLDER) return open({ id: f.id, name: f.name }, results ? 1 : path.length);
+    if (onPick) {
+      onPick(f);
+      return onClose();
+    }
     setBusy(f.id);
     const r = await linkDriveAction(f.id, target);
     setBusy(null);
@@ -189,7 +194,7 @@ export function DrivePicker({ target, linked, defaultName, onClose }: { target: 
         )}
       </div>
 
-      {!error && (
+      {!error && !onPick && (
         <div className="border-t border-line px-3 py-2">
           {creating ? (
             <form

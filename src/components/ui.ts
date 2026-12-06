@@ -42,6 +42,10 @@ export function formatDate(date: Date | string | null | undefined, withYear = tr
   return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}${withYear ? `.${String(d.getFullYear()).slice(2)}` : ""}`;
 }
 
+const euro = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+/** "€1,234.56" */
+export const money = (n: number) => euro.format(n);
+
 /** "04.10.26 14:05", 24-hour clock. */
 export function formatDateTime(date: Date | string): string {
   const d = new Date(date);

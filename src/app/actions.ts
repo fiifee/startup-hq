@@ -27,6 +27,7 @@ import { isValidTz, parseWhen } from "@/lib/time";
 import { addAgendaItem, removeAgendaItem, setAgendaItemDone } from "@/lib/services/agenda";
 import { recordDecision, updateDecision } from "@/lib/services/decisions";
 import { readCimit, setCimitItem, setCimitSheet } from "@/lib/services/cimit";
+import { addExpense, addSubscription, createExpenseSheet, deleteExpense, deleteSubscription, updateExpense, updateSubscription, type ExpenseInput, type SubscriptionInput } from "@/lib/services/expenses";
 import { createFile, fileMeta, linkFile, listFolder, NEW_KINDS, type NewKind, searchDrive, unlinkFile } from "@/lib/services/drive";
 import { setMeetingFormat } from "@/lib/services/format";
 import { extractEvents } from "@/lib/extract-event";
@@ -492,6 +493,38 @@ export async function setCimitSheetAction(urlOrId: string) {
 export async function setCimitItemAction(cell: string, done: boolean) {
   const { actor } = await me();
   return attempt(() => setCimitItem(actor, cell, done));
+}
+
+// ---- Expenses (a live Google Sheet)
+
+export async function createExpenseSheetAction() {
+  const { actor } = await me();
+  return attempt(() => createExpenseSheet(actor).then(() => undefined));
+}
+
+export async function saveExpenseAction(id: string | null, input: ExpenseInput) {
+  const { actor } = await me();
+  return attempt(() => (id ? updateExpense(actor, id, input) : addExpense(actor, input).then(() => undefined)));
+}
+
+export async function setReimbursedAction(id: string, reimbursed: boolean) {
+  const { actor } = await me();
+  return attempt(() => updateExpense(actor, id, { reimbursed }));
+}
+
+export async function deleteExpenseAction(id: string) {
+  const { actor } = await me();
+  return attempt(() => deleteExpense(actor, id));
+}
+
+export async function saveSubscriptionAction(id: string | null, input: Partial<SubscriptionInput>) {
+  const { actor } = await me();
+  return attempt(() => (id ? updateSubscription(actor, id, input) : addSubscription(actor, input as SubscriptionInput).then(() => undefined)));
+}
+
+export async function deleteSubscriptionAction(id: string) {
+  const { actor } = await me();
+  return attempt(() => deleteSubscription(actor, id));
 }
 
 export async function unlinkDriveAction(linkId: string) {

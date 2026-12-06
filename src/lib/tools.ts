@@ -26,6 +26,7 @@ import { actorName, listFounders, userTz } from "./services/people";
 import { searchAll } from "./services/search";
 import { listOpenSuggestions } from "./services/suggestions";
 import { addTaskComment, createTask, getTaskDetail, listTasks, updateTask } from "./services/tasks";
+import { addExpense, addSubscription, CATEGORIES, COMPANY, readExpenses, summarize, updateExpense, updateSubscription } from "./services/expenses";
 
 export type ToolDef = {
   name: string;
@@ -42,6 +43,13 @@ const date = z
   .describe("Date as YYYY-MM-DD");
 const toDate = (s: unknown) => (typeof s === "string" && s ? new Date(s) : undefined);
 const taskRef = z.union([z.string(), z.number()]).describe('Task number like "T-12" or 12, or the task id');
+
+/** "me" (or nothing) is the actor's own first name; anything else is passed through. */
+async function payer(actor: Actor, who: string | undefined) {
+  if (who && who.toLowerCase() !== "me") return who.toLowerCase() === "company" ? COMPANY : who;
+  const u = (await listFounders()).find((f) => f.id === actor.userId);
+  return (u?.name ?? u?.email ?? COMPANY).split(" ")[0];
+}
 
 async function namer() {
   const founders = await listFounders();
@@ -952,6 +960,126 @@ export const TOOLS: ToolDef[] = [
       const taskId = a.task !== undefined ? (await getTaskDetail(a.task)).id : undefined;
       const l = await linkFile(actor, a.file_id, { taskId, noteId: a.note_id, meetingId: a.meeting_id });
       return { id: l.id, name: l.name };
+    },
+  }),
+
+  // ---- Expenses (a live Google Sheet)
+  def({
+    name: "list_expenses",
+    title: "Expenses",
+    description:
+      "The team's expenses from the expenses Google Sheet: totals (this month, this year), breakdowns by month, category, vendor and who paid, what the company still owes each founder, active subscriptions with their next charge and price changes, and the matching rows (newest first). Amounts in EUR.",
+    input: {
+      from: date.optional(),
+      to: date.optional(),
+      category: z.string().optional(),
+      paid_by: z.string().optional().describe('A first name or "Company"'),
+      limit: z.number().int().max(500).optional().describe("Rows to return (default 50)"),
+    },
+    readOnly: true,
+    run: async (_actor, a) => {
+      const sheet = await readExpenses();
+      if (!sheet) return { note: "No expenses sheet yet. Someone can create it on the Expenses page." };
+      const rows = sheet.expenses.filter(
+        (e) =>
+          (!a.from || e.date >= a.from) &&
+          (!a.to || e.date <= a.to) &&
+          (!a.category || e.category.toLowerCase() === a.category.toLowerCase()) &&
+          (!a.paid_by || e.paidBy.toLowerCase() === a.paid_by.toLowerCase()),
+      );
+      return {
+        sheet: sheet.url,
+        summary: summarize(rows, sheet.subscriptions),
+        rows: rows.sort((x, y) => y.date.localeCompare(x.date)).slice(0, a.limit ?? 50),
+      };
+    },
+  }),
+  def({
+    name: "add_expense",
+    title: "Add expense",
+    description: `Record a payment in the expenses sheet. For something that repeats (a subscription, a domain), use add_subscription instead. Categories: ${CATEGORIES.join(", ")}.`,
+    input: {
+      date,
+      what: z.string().min(1).describe('What was bought, e.g. "iamos.ee domain, 1 year"'),
+      amount: z.number().describe("In EUR, as charged (for foreign currency, the euro amount on the statement)"),
+      why: z.string().optional().describe("Why it was needed; refer to tasks or decisions as T-12 / D-3"),
+      vendor: z.string().optional(),
+      category: z.string().optional(),
+      paid_by: z.string().optional().describe('"me" (default: your user), another first name, or "Company"'),
+      receipt_url: z.string().optional().describe("Link to the receipt, e.g. a Drive file"),
+    },
+    run: async (actor, a) => {
+      const row = await addExpense(actor, { date: a.date, what: a.what, amount: a.amount, why: a.why, vendor: a.vendor, category: a.category, paidBy: await payer(actor, a.paid_by), receipt: a.receipt_url });
+      return { id: row.id, ok: true };
+    },
+  }),
+  def({
+    name: "update_expense",
+    title: "Update expense",
+    description: "Change an expense in the sheet, or mark that a founder who paid it has been paid back (reimbursed).",
+    input: {
+      id: z.string().describe("The expense's ID from list_expenses"),
+      date: date.optional(),
+      what: z.string().optional(),
+      amount: z.number().optional(),
+      why: z.string().optional(),
+      vendor: z.string().optional(),
+      category: z.string().optional(),
+      paid_by: z.string().optional(),
+      reimbursed: z.boolean().optional(),
+      receipt_url: z.string().optional(),
+    },
+    run: async (actor, a) => {
+      await updateExpense(actor, a.id, {
+        date: a.date, what: a.what, amount: a.amount, why: a.why, vendor: a.vendor, category: a.category,
+        paidBy: a.paid_by === undefined ? undefined : await payer(actor, a.paid_by), reimbursed: a.reimbursed, receipt: a.receipt_url,
+      });
+      return { ok: true };
+    },
+  }),
+  def({
+    name: "add_subscription",
+    title: "Add subscription",
+    description:
+      "Add a repeating cost (software, a domain, hosting). Each charge is added to the expenses on its due date, at the price that applies then; charges since first_charge are added right away. For an introductory or discounted price, give intro_price and regular_from (the date the full price starts; default: the second charge).",
+    input: {
+      what: z.string().min(1),
+      every: z.enum(["monthly", "quarterly", "yearly"]),
+      first_charge: date.describe("Date of the first charge, YYYY-MM-DD"),
+      price: z.number().describe("The regular price per charge, EUR"),
+      intro_price: z.number().optional().describe("A discounted price for the first charges, EUR"),
+      regular_from: date.optional().describe("When the regular price starts"),
+      why: z.string().optional(),
+      vendor: z.string().optional(),
+      category: z.string().optional(),
+      paid_by: z.string().optional().describe('"me" (default), another first name, or "Company"'),
+    },
+    run: async (actor, a) => {
+      const row = await addSubscription(actor, {
+        what: a.what, every: a.every, firstCharge: a.first_charge, price: a.price, introPrice: a.intro_price ?? null, regularFrom: a.regular_from ?? null,
+        why: a.why, vendor: a.vendor, category: a.category, paidBy: await payer(actor, a.paid_by),
+      });
+      return { id: row.id, ok: true };
+    },
+  }),
+  def({
+    name: "update_subscription",
+    title: "Update subscription",
+    description: "Change a subscription's price or details, or end it (ends: the last date it charges). Charges already added stay.",
+    input: {
+      id: z.string(),
+      what: z.string().optional(),
+      price: z.number().optional(),
+      intro_price: z.number().nullable().optional(),
+      regular_from: date.nullable().optional(),
+      ends: date.nullable().optional(),
+      why: z.string().optional(),
+      vendor: z.string().optional(),
+      category: z.string().optional(),
+    },
+    run: async (actor, a) => {
+      await updateSubscription(actor, a.id, { what: a.what, price: a.price, introPrice: a.intro_price, regularFrom: a.regular_from, ends: a.ends, why: a.why, vendor: a.vendor, category: a.category });
+      return { ok: true };
     },
   }),
 

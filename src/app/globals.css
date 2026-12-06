@@ -40,7 +40,7 @@
   --rail: #ece9e1;
   --ink: #1c1b19;
   --ink-2: #57544e;
-  --ink-3: #74706a;
+  --ink-3: #6c6862;
   --line: #e2dfd7;
   --line-strong: #c9c5bb;
   --accent: var(--me);
@@ -78,6 +78,124 @@
     --wash: 13%;
   }
 }
+
+/*
+ * Colour themes (chosen per person in Settings). Only neutrals and the semantic
+ * colours move; person colours never do. The :root:has() form lets the wrapper's
+ * data-theme restyle <html>/<body> without JS; the bare [data-theme] form drives
+ * the swatch previews. Paper is the base palette above; its block exists for previews.
+ */
+:root:has(.me-scope[data-theme="paper"]),
+[data-theme="paper"] {
+  --canvas: #f6f5f1;
+  --surface: #ffffff;
+  --sunken: #efede7;
+  --rail: #ece9e1;
+  --ink: #1c1b19;
+  --ink-2: #57544e;
+  --ink-3: #6c6862;
+  --line: #e2dfd7;
+  --line-strong: #c9c5bb;
+}
+:root:has(.me-scope[data-theme="slate"]),
+[data-theme="slate"] {
+  --canvas: #f3f5f8;
+  --surface: #ffffff;
+  --sunken: #e9edf3;
+  --rail: #e4e9f0;
+  --ink: #18202b;
+  --ink-2: #4a5565;
+  --ink-3: #5d687a;
+  --line: #dbe1ea;
+  --line-strong: #bcc5d2;
+}
+:root:has(.me-scope[data-theme="moss"]),
+[data-theme="moss"] {
+  --canvas: #f3f5f0;
+  --surface: #fdfefb;
+  --sunken: #e8ede4;
+  --rail: #e2e8dd;
+  --ink: #1b211a;
+  --ink-2: #4e5a4b;
+  --ink-3: #5e6a5a;
+  --line: #dde3d6;
+  --line-strong: #bfc8b6;
+}
+:root:has(.me-scope[data-theme="contrast"]),
+[data-theme="contrast"] {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f0f0f0;
+  --rail: #ebebeb;
+  --ink: #000000;
+  --ink-2: #2e2e2e;
+  --ink-3: #4a4a4a;
+  --line: #c4c4c4;
+  --line-strong: #6b6b6b;
+  --ok: #14573a;
+  --ok-soft: #dcebe2;
+  --danger: #a30f08;
+  --danger-soft: #f6dcd9;
+  --warn: #6e4600;
+  --warn-soft: #f8e9c8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:has(.me-scope[data-theme="paper"]),
+  [data-theme="paper"] {
+    --canvas: #161513;
+    --surface: #1e1d1a;
+    --sunken: #121110;
+    --rail: #11100e;
+    --ink: #edebe5;
+    --ink-2: #b2aea4;
+    --ink-3: #8c887f;
+    --line: #2f2d29;
+    --line-strong: #47443e;
+  }
+  :root:has(.me-scope[data-theme="slate"]),
+  [data-theme="slate"] {
+    --canvas: #12161c;
+    --surface: #1a2029;
+    --sunken: #0e1217;
+    --rail: #0c1015;
+    --ink: #e6ebf2;
+    --ink-2: #aab4c3;
+    --ink-3: #8591a3;
+    --line: #28303c;
+    --line-strong: #404a5a;
+  }
+  :root:has(.me-scope[data-theme="moss"]),
+  [data-theme="moss"] {
+    --canvas: #141713;
+    --surface: #1b1f19;
+    --sunken: #10130f;
+    --rail: #0e110d;
+    --ink: #e7ece3;
+    --ink-2: #adb8a8;
+    --ink-3: #87937f;
+    --line: #2b3027;
+    --line-strong: #434b3e;
+  }
+  :root:has(.me-scope[data-theme="contrast"]),
+  [data-theme="contrast"] {
+    --canvas: #000000;
+    --surface: #0a0a0a;
+    --sunken: #000000;
+    --rail: #000000;
+    --ink: #ffffff;
+    --ink-2: #dcdcdc;
+    --ink-3: #c0c0c0;
+    --line: #4a4a4a;
+    --line-strong: #8a8a8a;
+    --ok: #9fe0bc;
+    --ok-soft: #143324;
+    --danger: #ffb0a6;
+    --danger-soft: #44201b;
+    --warn: #ffd37a;
+    --warn-soft: #3f2f08;
+  }
+}
+
 
 /* The signed-in app sets --me to the user's colour; re-derive what depends on it. */
 .me-scope {

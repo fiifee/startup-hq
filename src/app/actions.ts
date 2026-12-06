@@ -37,6 +37,7 @@ import { resolveSuggestion } from "@/lib/services/suggestions";
 import { addTaskComment, connectComment, createTask, deleteTask, editTaskComment, pinComment, updateTask, type CommentTarget, type TaskPatch } from "@/lib/services/tasks";
 import { answerAsk, cancelAsk, createAsk, markAnswersSeen, type AskTarget } from "@/lib/services/asks";
 import { generateWeeklySummary } from "@/lib/services/weekly";
+import { isTheme } from "@/lib/themes";
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -554,7 +555,7 @@ export async function disconnectDriveAction() {
 
 // ---- Settings
 
-export async function updateProfileAction(input: { name?: string; color?: string }) {
+export async function updateProfileAction(input: { name?: string; color?: string; theme?: string }) {
   const { user } = await me();
   return attempt(async () => {
     await db.user.update({
@@ -562,6 +563,7 @@ export async function updateProfileAction(input: { name?: string; color?: string
       data: {
         ...(input.name?.trim() ? { name: input.name.trim().slice(0, 80) } : {}),
         ...(input.color && /^#[0-9a-f]{6}$/i.test(input.color) ? { color: input.color } : {}),
+        ...(isTheme(input.theme) ? { theme: input.theme } : {}),
       },
     });
   });

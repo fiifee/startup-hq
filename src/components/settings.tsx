@@ -6,6 +6,7 @@ import {
   addFounderAction, createApiTokenAction, deleteAiKeyAction, disconnectDriveAction, removeFounderAction, revokeApiTokenAction,
   pinTimezoneAction, revokeGrantAction, saveAiKeyAction, setAiModelAction, setAutoAIAction, setDriveFolderAction, setMeetingFormatAction, updateProfileAction,
 } from "@/app/actions";
+import { THEMES, type ThemeId } from "@/lib/themes";
 import { COMMON_TZ, tzCity } from "@/lib/time";
 import { Avatar, type Founder } from "./people";
 import { btnDanger, btnPrimary, btnSmall, FOUNDER_COLORS, hintCls, inputCls, labelCls, relative, selectCls } from "./ui";
@@ -37,15 +38,16 @@ export function CodeBlock({ code }: { code: string }) {
   );
 }
 
-export function ProfileForm({ user }: { user: Founder }) {
+export function ProfileForm({ user, theme: savedTheme }: { user: Founder; theme: string }) {
   const { pending, run } = useAction();
   const [name, setName] = useState(user.name ?? "");
   const [color, setColor] = useState(user.color);
+  const [theme, setTheme] = useState(savedTheme as ThemeId);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => updateProfileAction({ name, color }), "Saved");
+        run(() => updateProfileAction({ name, color, theme }), "Saved");
       }}
       className="space-y-4"
     >
@@ -62,6 +64,23 @@ export function ProfileForm({ user }: { user: Founder }) {
         </div>
         <p className={hintCls}>Everything you and your AI write is marked in this colour.</p>
         <div className="mt-2 pl-5 pr-3 py-2 rounded-md ai-tint text-sm [--mark-top:0.85rem]" style={{ ["--who" as string]: color }}>This is how text from your AI looks.</div>
+      </fieldset>
+      <fieldset>
+        <legend className={labelCls}>Theme</legend>
+        <div className="flex gap-3 flex-wrap">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" onClick={() => setTheme(t.id)} aria-pressed={theme === t.id} className="flex flex-col items-center gap-1.5 text-sm">
+              <span data-theme={t.id} className={`block w-20 h-14 rounded-md p-1.5 bg-canvas border-2 ${theme === t.id ? "border-ink" : "border-line"}`}>
+                <span className="flex flex-col justify-between h-full rounded bg-surface border border-line px-1.5 py-1">
+                  <span className="block h-1.5 w-8 rounded-full bg-ink" />
+                  <span className="block h-1 w-5 rounded-full bg-line-strong" />
+                </span>
+              </span>
+              <span className={theme === t.id ? "font-medium" : "text-ink-2"}>{t.label}</span>
+            </button>
+          ))}
+        </div>
+        <p className={hintCls}>Follows your device&apos;s light or dark setting. Contrast suits bright rooms and projectors.</p>
       </fieldset>
       <button disabled={pending} className={btnPrimary}>Save</button>
     </form>

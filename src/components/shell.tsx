@@ -96,7 +96,7 @@ function Team({ team, me, onNavigate }: { team: TeamMember[]; me: string; onNavi
   );
 }
 
-export function Shell({ user, team, reviewCount, children }: { user: Founder; team: TeamMember[]; reviewCount: number; children: React.ReactNode }) {
+export function Shell({ user, team, reviewCount, children }: { user: Founder & { theme?: string }; team: TeamMember[]; reviewCount: number; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const footer = (
     <div className="mt-auto pt-4 border-t border-line flex items-center gap-2">
@@ -108,7 +108,7 @@ export function Shell({ user, team, reviewCount, children }: { user: Founder; te
     </div>
   );
   return (
-    <div className="me-scope min-h-dvh md:flex" style={{ ["--me" as string]: user.color }}>
+    <div className="me-scope min-h-dvh md:flex" data-theme={user.theme} style={{ ["--me" as string]: user.color }}>
       <aside className="print:hidden hidden md:flex flex-col w-60 shrink-0 h-dvh sticky top-0 border-r border-line bg-rail px-3 py-4 gap-5">
         <Link href="/" className="px-2.5 font-semibold tracking-[-0.01em]">Startup HQ</Link>
         <CaptureButton />

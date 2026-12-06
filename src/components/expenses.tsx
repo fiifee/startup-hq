@@ -8,6 +8,7 @@ import {
   deleteSubscriptionAction,
   saveExpenseAction,
   saveSubscriptionAction,
+  setRegisteredOnAction,
   setReimbursedAction,
 } from "@/app/actions";
 import type { Expense, ExpenseSummary, Subscription } from "@/lib/services/expenses";
@@ -28,6 +29,29 @@ export function CreateExpenseSheet() {
     </button>
   );
 }
+
+/** Date the company was registered; payments before it are founding costs. */
+export function RegisteredOn({ value }: { value: string }) {
+  const { pending, run } = useAction();
+  const [v, setV] = useState(value);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => setRegisteredOnAction(v), "Saved");
+      }}
+      className="flex items-center gap-2 text-sm text-ink-2"
+    >
+      <label className="flex items-center gap-2">
+        Company registered on
+        <input type="date" value={v} onChange={(e) => setV(e.target.value)} className={`${inputCls} w-auto h-8`} />
+      </label>
+      <button disabled={pending || v === value} className={btnSecondarySm}>Save</button>
+    </form>
+  );
+}
+
+export type ExpenseRow = Expense & { missing: string[]; founding: boolean };
 
 type Options = { categories: string[]; payers: string[]; me: string };
 
@@ -67,6 +91,7 @@ function ExpenseForm({ initial, opts, onDone }: { initial?: Expense; opts: Optio
     vendor: initial?.vendor ?? "",
     why: initial?.why ?? "",
     receipt: initial?.receipt ?? "",
+    invoiceNo: initial?.invoiceNo ?? "",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const valid = f.what.trim() && Number.isFinite(amount(f.amount)) && f.amount.trim() && f.date;
@@ -93,6 +118,7 @@ function ExpenseForm({ initial, opts, onDone }: { initial?: Expense; opts: Optio
       </Field>
       <Field label="Vendor"><input value={f.vendor} onChange={set("vendor")} placeholder="Zone.ee" className={inputCls} /></Field>
       <Field label="Why" wide><textarea value={f.why} onChange={set("why")} rows={2} placeholder="What it's for. T-29 or D-17 become links." className={textareaCls} /></Field>
+      <Field label="Invoice no."><input value={f.invoiceNo} onChange={set("invoiceNo")} placeholder="As printed on the invoice" className={inputCls} /></Field>
       <ReceiptField value={f.receipt} onChange={(receipt) => setF({ ...f, receipt })} />
       <div className="sm:col-span-2 lg:col-span-4 flex gap-2">
         <button disabled={!valid || pending} className={btnPrimarySm}>{initial ? "Save" : "Add expense"}</button>
@@ -103,7 +129,7 @@ function ExpenseForm({ initial, opts, onDone }: { initial?: Expense; opts: Optio
 }
 
 /** The expense rows: add, edit, delete, and mark what a founder paid as reimbursed. */
-export function ExpenseTable({ rows, opts }: { rows: Expense[]; opts: Options }) {
+export function ExpenseTable({ rows, opts }: { rows: ExpenseRow[]; opts: Options }) {
   const { pending, run } = useAction();
   const [editing, setEditing] = useState<string | null>(null);
   return (
@@ -143,6 +169,12 @@ export function ExpenseTable({ rows, opts }: { rows: Expense[]; opts: Options })
                       {e.what}
                     </span>
                     {e.vendor && <span className="block text-ink-2 text-[13px]">{e.vendor}</span>}
+                    {(e.missing.length > 0 || e.founding) && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {e.missing.map((m) => <span key={m} className="text-xs rounded-full px-2 h-5 inline-flex items-center text-warn bg-warn-soft">{m === "receipt" ? "No receipt" : "No invoice no."}</span>)}
+                        {e.founding && <span className="text-xs rounded-full px-2 h-5 inline-flex items-center bg-accent-soft">Founding cost</span>}
+                      </span>
+                    )}
                     {e.why && <Markdown className="text-ink-2 text-[13px]">{e.why}</Markdown>}
                   </td>
                   <td className="px-2 py-2.5 text-ink-2 hidden md:table-cell">{e.category}</td>

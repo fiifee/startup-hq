@@ -109,7 +109,7 @@ export function Shell({ user, team, reviewCount, children }: { user: Founder; te
   );
   return (
     <div className="me-scope min-h-dvh md:flex" style={{ ["--me" as string]: user.color }}>
-      <aside className="hidden md:flex flex-col w-60 shrink-0 h-dvh sticky top-0 border-r border-line bg-rail px-3 py-4 gap-5">
+      <aside className="print:hidden hidden md:flex flex-col w-60 shrink-0 h-dvh sticky top-0 border-r border-line bg-rail px-3 py-4 gap-5">
         <Link href="/" className="px-2.5 font-semibold tracking-[-0.01em]">Startup HQ</Link>
         <CaptureButton />
         <NavLinks reviewCount={reviewCount} />
@@ -117,7 +117,7 @@ export function Shell({ user, team, reviewCount, children }: { user: Founder; te
         {footer}
       </aside>
 
-      <header className="md:hidden sticky top-0 z-30 flex items-center gap-2 h-12 px-4 border-b border-line bg-rail/90 backdrop-blur-md">
+      <header className="print:hidden md:hidden sticky top-0 z-30 flex items-center gap-2 h-12 px-4 border-b border-line bg-rail/90 backdrop-blur-md">
         <button aria-label="Open menu" onClick={() => setOpen(true)} className="p-1.5 -ml-1.5 rounded-md hover:bg-sunken">
           <Menu className="w-5 h-5" />
         </button>
@@ -144,7 +144,7 @@ export function Shell({ user, team, reviewCount, children }: { user: Founder; te
         </div>
       )}
 
-      <main className="flex-1 min-w-0 px-4 md:px-8 py-6 md:py-8 pb-28">{children}</main>
+      <main className="flex-1 min-w-0 px-4 md:px-8 py-6 md:py-8 pb-28 print:p-0">{children}</main>
     </div>
   );
 }

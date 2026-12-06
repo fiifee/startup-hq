@@ -4,15 +4,15 @@
  * Uses a local (seeded) database only, and replaces its expenses sheet setting.
  */
 import assert from "node:assert/strict";
-import { book } from "./fake-sheets";
+import { book, drive, seedFile } from "./fake-sheets";
 import { human } from "@/lib/actor";
 import { db } from "@/lib/db";
 import { saveDriveConnection, setDriveFolder } from "@/lib/google";
-import { addDueCharges, addExpense, addSubscription, createExpenseSheet, deleteExpense, readExpenses, summarize, updateExpense, updateSubscription } from "@/lib/services/expenses";
+import { expensesCsv, isFounding, paperwork, setRegisteredOn, addDueCharges, addExpense, addSubscription, createExpenseSheet, deleteExpense, readExpenses, summarize, updateExpense, updateSubscription } from "@/lib/services/expenses";
 
 async function main() {
   if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Runs against a local database only (DATABASE_URL on localhost).");
-  await db.setting.deleteMany({ where: { key: "expenses.sheetId" } });
+  await db.setting.deleteMany({ where: { key: { in: ["expenses.sheetId", "company.registeredOn"] } } });
   await saveDriveConnection("refresh", "raiko@example.com");
   await setDriveFolder("folder1", "Shared");
   const raiko = await db.user.findFirstOrThrow({ where: { email: "raiko@example.com" } });
@@ -73,6 +73,63 @@ async function main() {
   assert.equal(sum.byPayer.find((p) => p.name === "Claudia")!.owed, Math.round((1.99 + 14.99 + 14.99) * 100) / 100);
   assert.equal(sum.byPayer.find((p) => p.name === "Raiko")!.owed, 0, "reimbursed");
   assert.equal(sum.subscriptions[0].next?.date, "2027-11-29");
+
+  // Invoice no.: an old sheet without the column upgrades itself on the first write that needs it
+  const hdr = tab("Expenses")[0];
+  assert.ok(hdr.includes("Invoice no."), "new sheets have the column");
+  const at = hdr.indexOf("Invoice no.");
+  tab("Expenses").forEach((r) => r.length > at && r.splice(at, 1));
+  assert.equal((await readExpenses())!.expenses[0].invoiceNo, "", "missing column reads as empty");
+  const c = await addExpense(actor, { date: "2026-02-01", what: "Accounting", amount: 50, vendor: "Acme, OÜ", invoiceNo: "INV-7", category: "Services" });
+  assert.equal(hdr.at(-1), "Invoice no.", "hdrer appended");
+  s = (await readExpenses())!;
+  assert.equal(s.expenses.find((e) => e.id === c.id)!.invoiceNo, "INV-7");
+  const d = s.expenses.find((e) => e.id === a.id)!;
+  await updateExpense(actor, d.id, { invoiceNo: "N-1" });
+  assert.equal((await readExpenses())!.expenses.find((e) => e.id === d.id)!.invoiceNo, "N-1");
+  assert.equal(hdr.filter((h) => h === "Invoice no.").length, 1, "hdrer added once");
+
+  // Paperwork: Bank & fees is exempt
+  assert.deepEqual(paperwork({ receipt: "", invoiceNo: "", category: "Services" }), ["receipt", "invoice no."]);
+  assert.deepEqual(paperwork({ receipt: "x", invoiceNo: "", category: "Services" }), ["invoice no."]);
+  assert.deepEqual(paperwork({ receipt: "", invoiceNo: "", category: "Bank & fees" }), []);
+  assert.deepEqual(paperwork({ receipt: "x", invoiceNo: "1", category: "Other" }), []);
+
+  // Founding costs
+  await setRegisteredOn("2026-03-01");
+  assert.ok(isFounding({ date: "2026-02-01" }, "2026-03-01") && !isFounding({ date: "2026-03-01" }, "2026-03-01") && !isFounding({ date: "2026-02-01" }, null));
+  s = (await readExpenses())!;
+  const fsum = summarize(s.expenses, s.subscriptions, "2026-12-06", "2026-03-01");
+  assert.equal(fsum.foundingTotal, 50 + s.expenses.filter((e) => e.date < "2026-03-01" && e.id !== c.id).reduce((n, e) => n + e.amount, 0));
+  assert.ok(fsum.missing > 0);
+
+  // CSV
+  const csv = expensesCsv([{ ...c, id: "i1", date: "2026-02-01", what: '=SUM(1;2) "x"', why: "", vendor: "Acme; OÜ", invoiceNo: "INV-7", category: "Services", amount: 1234.5, paidBy: "Raiko", reimbursed: false, receipt: "https://r", subscription: "", addedBy: "" }], "2026-03-01");
+  assert.ok(csv.startsWith("\uFEFFKuupäev;Tarnija;Arve nr;Kirjeldus;Põhjus;Kategooria;Summa EUR;Tasus;Hüvitatud;Asutamiskulu;Dokument;ID\r\n"));
+  assert.equal(csv.split("\r\n")[1], `01.02.2026;"Acme; OÜ";INV-7;"'=SUM(1;2) ""x""";;Services;1234,50;Raiko;Ei;Jah;https://r;i1`);
+  console.log(csv.split("\r\n").slice(0, 2).join("\n"));
+
+  // Receipt filing: copied into Receipts/<year> once, skipped when already there, failure keeps the link
+  const orig = seedFile("scan.pdf", ["elsewhere"]);
+  const r1 = await addExpense(actor, { date: "2026-05-02", what: "Laptop", amount: 999, vendor: "Apple", receipt: orig.webViewLink });
+  const folders = [...drive.files.values()].filter((f) => f.mimeType === "application/vnd.google-apps.folder");
+  const receipts = folders.find((f) => f.name === "Receipts" && f.parents[0] === "folder1")!;
+  const y = folders.find((f) => f.name === "2026" && f.parents[0] === receipts.id)!;
+  assert.ok(receipts && y, "Receipts/2026 created");
+  const copy = [...drive.files.values()].find((f) => f.parents[0] === y.id && !f.mimeType.includes("folder"))!;
+  assert.equal(copy.name, "2026-05-02 Apple 999.00 EUR.pdf");
+  assert.equal(r1.receipt, copy.webViewLink);
+  const before = drive.files.size;
+  await updateExpense(actor, r1.id, { receipt: copy.webViewLink });
+  assert.equal(drive.files.size, before, "already in the year folder: no second copy");
+  assert.equal([...drive.files.values()].filter((f) => f.name === "Receipts").length, 1, "folder reused");
+  drive.failCopy = true;
+  const orig2 = seedFile("b.png", ["elsewhere"]);
+  const r2 = await addExpense(actor, { date: "2026-05-03", what: "Cable", amount: 5, receipt: orig2.webViewLink });
+  assert.equal(r2.receipt, orig2.webViewLink, "copy failure keeps the original link");
+  drive.failCopy = false;
+  const r3 = await addExpense(actor, { date: "2026-05-03", what: "Note", amount: 5, receipt: "https://example.com/r.pdf" });
+  assert.equal(r3.receipt, "https://example.com/r.pdf", "non-Drive links untouched");
 
   const log = await db.activity.findMany({ where: { entityType: "expense" }, orderBy: { createdAt: "asc" } });
   assert.ok(log.some((l) => l.summary.startsWith("Marked reimbursed")));

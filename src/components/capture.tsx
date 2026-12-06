@@ -196,7 +196,7 @@ export function Capture({ hasKey, autoAI, color, firstName, userTz }: { hasKey: 
       {!open && (
         <button
           onClick={show}
-          className="fixed z-30 bottom-5 right-5 inline-flex items-center gap-2 h-11 px-4 rounded-full shadow-lg text-sm font-medium text-white cursor-pointer"
+          className="print:hidden fixed z-30 bottom-5 right-5 inline-flex items-center gap-2 h-11 px-4 rounded-full shadow-lg text-sm font-medium text-white cursor-pointer"
           style={{ background: color }}
           title={hint ? `Capture or ask (${hint})` : "Capture or ask"}
         >

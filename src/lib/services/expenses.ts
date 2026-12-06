@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { actorName, listFounders } from "./people";
 import type { Actor } from "../actor";
 import { db } from "../db";
-import { driveFetch } from "../google";
+import { driveFetch, driveStatus } from "../google";
 import { logActivity } from "./activity";
-import { createFile } from "./drive";
+import { createFile, fileMeta } from "./drive";
 
 /**
  * Expenses live in a Google Sheet and stay there, like the CIMIT checklist: the app
@@ -15,6 +15,10 @@ import { createFile } from "./drive";
 
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const KEY = "expenses.sheetId";
+const REGISTERED_KEY = "company.registeredOn";
+const FOLDER = "application/vnd.google-apps.folder";
+// The bank statement is the source document for these (RPS § 7).
+const NO_PAPERWORK = "Bank & fees";
 
 export const CATEGORIES = [
   "Software & subscriptions",
@@ -36,7 +40,7 @@ export const COMPANY = "Company";
 const TABS = {
   Expenses: {
     id: "ID", date: "Date", what: "What", why: "Why", vendor: "Vendor", category: "Category", amount: "Amount (EUR)",
-    paidBy: "Paid by", reimbursed: "Reimbursed", receipt: "Receipt", subscription: "Subscription", addedBy: "Added by",
+    paidBy: "Paid by", reimbursed: "Reimbursed", receipt: "Receipt", invoiceNo: "Invoice no.", subscription: "Subscription", addedBy: "Added by",
   },
   Subscriptions: {
     id: "ID", what: "What", why: "Why", vendor: "Vendor", category: "Category", paidBy: "Paid by", every: "Every",
@@ -48,7 +52,7 @@ type Field<T extends Tab> = keyof (typeof TABS)[T];
 
 export type Expense = {
   id: string; date: string; what: string; why: string; vendor: string; category: string; amount: number;
-  paidBy: string; reimbursed: boolean; receipt: string; subscription: string; addedBy: string;
+  paidBy: string; reimbursed: boolean; receipt: string; invoiceNo: string; subscription: string; addedBy: string;
 };
 export type Subscription = {
   id: string; what: string; why: string; vendor: string; category: string; paidBy: string; every: Every;
@@ -59,6 +63,25 @@ export type ExpenseSheet = { id: string; url: string; expenses: Expense[]; subsc
 export async function expenseSheetId() {
   return (await db.setting.findUnique({ where: { key: KEY } }))?.value ?? null;
 }
+
+export async function registeredOn() {
+  return (await db.setting.findUnique({ where: { key: REGISTERED_KEY } }))?.value || null;
+}
+
+export async function setRegisteredOn(date: string) {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must be YYYY-MM-DD");
+  if (!date) await db.setting.deleteMany({ where: { key: REGISTERED_KEY } });
+  else await db.setting.upsert({ where: { key: REGISTERED_KEY }, update: { value: date }, create: { key: REGISTERED_KEY, value: date } });
+}
+
+/** What source documents a payment still lacks. */
+export function paperwork(e: Pick<Expense, "receipt" | "invoiceNo" | "category">): string[] {
+  if (e.category === NO_PAPERWORK) return [];
+  return [...(e.receipt ? [] : ["receipt"]), ...(e.invoiceNo ? [] : ["invoice no."])];
+}
+
+/** Paid before the company existed: a founding cost, claimed back as one expense claim. */
+export const isFounding = (e: Pick<Expense, "date">, registered: string | null) => !!registered && !!e.date && e.date < registered;
 
 // ---- Cell values
 
@@ -156,6 +179,7 @@ function parse(raw: Record<Tab, Raw>) {
       paidBy: str(cell(r, ea.paidBy)) || COMPANY,
       reimbursed: cell(r, ea.reimbursed) === true || /^(true|yes|jah)$/i.test(str(cell(r, ea.reimbursed))),
       receipt: str(cell(r, ea.receipt)),
+      invoiceNo: str(cell(r, ea.invoiceNo)),
       subscription: str(cell(r, ea.subscription)),
       addedBy: str(cell(r, ea.addedBy)),
     });
@@ -223,10 +247,26 @@ async function writeCells(id: string, data: { range: string; value: unknown }[])
  */
 const out = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" && /^[=+\-@]/.test(v) ? `'${v}` : v);
 
+/** Old sheets lack newer columns: add the header of each column about to be written, at the end of the header row. */
+async function addMissingHeaders<T extends Tab>(id: string, tab: T, headers: string[], at: Record<Field<T>, number>, keys: string[]) {
+  const fields = TABS[tab] as Record<string, string>;
+  const data: { range: string; value: unknown }[] = [];
+  for (const k of keys) {
+    if (!(k in fields) || at[k as Field<T>] >= 0) continue;
+    at[k as Field<T>] = headers.length;
+    data.push({ range: `'${tab}'!${column(headers.length)}1`, value: fields[k] });
+    headers.push(fields[k]);
+  }
+  await writeCells(id, data);
+}
+
+const filled = (r: Record<string, unknown>) => Object.entries(r).filter(([, v]) => v !== undefined && v !== "").map(([k]) => k);
+
 async function appendRows<T extends Tab>(id: string, tab: T, rows: Partial<Record<Field<T>, unknown>>[], raw?: Record<Tab, Raw>) {
   if (!rows.length) return;
   raw ??= await readRaw(id);
   const at = cols(tab, raw[tab]);
+  await addMissingHeaders(id, tab, raw[tab].headers, at, [...new Set(rows.flatMap(filled))]);
   const width = Math.max(...Object.values<number>(at)) + 1;
   const values = rows.map((r) => {
     const line: unknown[] = Array(width).fill("");
@@ -245,15 +285,17 @@ async function appendRows<T extends Tab>(id: string, tab: T, rows: Partial<Recor
 async function locate<T extends Tab>(tab: T, rowId: string) {
   const id = await expenseSheetId();
   if (!id) throw new Error("No expenses sheet yet. Create it on the Expenses page.");
-  const p = parse(await readRaw(id));
+  const raw = await readRaw(id);
+  const p = parse(raw);
   const list = tab === "Expenses" ? p.expenses : p.subscriptions;
   const row = (list as { id: string; row: number }[]).find((r) => r.id === rowId);
   if (!row) throw new Error(`No ${tab === "Expenses" ? "expense" : "subscription"} with ID ${rowId}. It may have been deleted in the sheet.`);
-  return { id, row: row as T extends "Expenses" ? Expense & { row: number } : Subscription & { row: number }, at: p.at[tab] as Record<Field<T>, number> };
+  return { id, row: row as T extends "Expenses" ? Expense & { row: number } : Subscription & { row: number }, at: p.at[tab] as Record<Field<T>, number>, headers: raw[tab].headers };
 }
 
 async function updateRow<T extends Tab>(tab: T, rowId: string, patch: Partial<Record<Field<T>, unknown>>) {
-  const { id, row, at } = await locate(tab, rowId);
+  const { id, row, at, headers } = await locate(tab, rowId);
+  await addMissingHeaders(id, tab, headers, at, filled(patch));
   const data = Object.entries(patch)
     .filter(([k, v]) => v !== undefined && at[k as Field<T>] >= 0 && k !== "id")
     .map(([k, v]) => ({ range: `'${tab}'!${column(at[k as Field<T>])}${row.row}`, value: out(v) }));
@@ -284,8 +326,50 @@ const eur = (n: number) => `€${n.toFixed(2)}`;
 
 export type ExpenseInput = {
   date: string; what: string; amount: number; category?: string; why?: string; vendor?: string;
-  paidBy?: string; reimbursed?: boolean; receipt?: string;
+  paidBy?: string; reimbursed?: boolean; receipt?: string; invoiceNo?: string;
 };
+
+const driveFileId = (url: string) => url.match(/^https:\/\/(?:drive|docs)\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]{10,})/)?.[1];
+const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+async function ensureFolder(name: string, parent: string) {
+  const query = `mimeType = '${FOLDER}' and name = '${esc(name)}' and '${esc(parent)}' in parents and trashed = false`;
+  const found = await (await driveFetch(`/drive/v3/files?${new URLSearchParams({ q: query, fields: "files(id)", supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`)).json();
+  if (found.files?.[0]) return found.files[0].id as string;
+  const made = await driveFetch(`/drive/v3/files?fields=id&supportsAllDrives=true`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+  });
+  return (await made.json()).id as string;
+}
+
+/**
+ * A receipt that is a Drive file is copied into Receipts/<year> in the team folder, so the
+ * paperwork sits in one place. Any failure keeps the original link: saving must not depend on it.
+ */
+async function filedReceipt(e: { date: string; what: string; vendor?: string; amount: number; receipt: string }) {
+  const fileId = driveFileId(e.receipt);
+  if (!fileId) return e.receipt;
+  try {
+    const root = (await driveStatus()).folderId;
+    if (!root) return e.receipt;
+    const folder = await ensureFolder(e.date.slice(0, 4), await ensureFolder("Receipts", root));
+    const meta = await fileMeta(fileId);
+    if (meta.parents?.includes(folder)) return e.receipt;
+    const ext = meta.name.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? "";
+    const name = `${e.date} ${e.vendor || e.what} ${e.amount.toFixed(2)} EUR${ext}`.slice(0, 200);
+    const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}/copy?fields=webViewLink&supportsAllDrives=true`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name, parents: [folder] }),
+    });
+    return ((await res.json()).webViewLink as string) || e.receipt;
+  } catch (err) {
+    console.error("Could not file the receipt in Drive", err);
+    return e.receipt;
+  }
+}
 
 function check(i: Partial<ExpenseInput>) {
   if (i.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(i.date)) throw new Error("Date must be YYYY-MM-DD");
@@ -297,6 +381,7 @@ export async function addExpense(actor: Actor, input: ExpenseInput) {
   check(input);
   const id = await expenseSheetId();
   if (!id) throw new Error("No expenses sheet yet. Create it on the Expenses page.");
+  if (input.receipt) input = { ...input, receipt: await filedReceipt({ ...input, receipt: input.receipt }) };
   const row = { id: newId(), ...input, what: input.what.trim(), category: input.category || "Other", paidBy: input.paidBy || COMPANY, reimbursed: input.reimbursed ?? false, addedBy: await addedBy(actor) };
   await appendRows(id, "Expenses", [row]);
   await log(actor, row.id, "created", `Added expense "${row.what}" ${eur(input.amount)}`);
@@ -305,6 +390,10 @@ export async function addExpense(actor: Actor, input: ExpenseInput) {
 
 export async function updateExpense(actor: Actor, rowId: string, patch: Partial<ExpenseInput>) {
   check(patch);
+  if (patch.receipt) {
+    const cur = (await locate("Expenses", rowId)).row;
+    patch = { ...patch, receipt: await filedReceipt({ date: cur.date, what: cur.what, vendor: cur.vendor, amount: cur.amount, ...patch, receipt: patch.receipt }) };
+  }
   const row = await updateRow("Expenses", rowId, patch);
   const what = Object.keys(patch).length === 1 && patch.reimbursed !== undefined ? (patch.reimbursed ? "Marked reimbursed:" : "Marked not reimbursed:") : "Updated expense";
   await log(actor, rowId, "updated", `${what} "${patch.what ?? row.what}"`);
@@ -431,7 +520,7 @@ export async function createExpenseSheet(actor: Actor) {
 export type ExpenseSummary = ReturnType<typeof summarize>;
 
 /** Totals and breakdowns for the overview and for AIs. `expenses` is whatever the caller filtered. */
-export function summarize(expenses: Expense[], subscriptions: Subscription[], today = new Date().toISOString().slice(0, 10)) {
+export function summarize(expenses: Expense[], subscriptions: Subscription[], today = new Date().toISOString().slice(0, 10), registered: string | null = null) {
   const sum = (list: Expense[]) => Math.round(list.reduce((n, e) => n + e.amount, 0) * 100) / 100;
   const group = (key: (e: Expense) => string) => {
     const m = new Map<string, Expense[]>();
@@ -441,6 +530,8 @@ export function summarize(expenses: Expense[], subscriptions: Subscription[], to
   const active = subscriptions.filter((s) => !s.ends || s.ends >= today);
   return {
     total: sum(expenses),
+    missing: expenses.filter((e) => paperwork(e).length).length,
+    foundingTotal: sum(expenses.filter((e) => isFounding(e, registered))),
     thisMonth: sum(expenses.filter((e) => e.date.slice(0, 7) === today.slice(0, 7))),
     thisYear: sum(expenses.filter((e) => e.date.slice(0, 4) === today.slice(0, 4))),
     byMonth: group((e) => e.date.slice(0, 7)).sort((a, b) => a.name.localeCompare(b.name)),
@@ -451,4 +542,24 @@ export function summarize(expenses: Expense[], subscriptions: Subscription[], to
     monthlySubscriptions: Math.round(active.reduce((n, s) => n + priceOn(s, today) / EVERY[s.every], 0) * 100) / 100,
     subscriptions: active.map((s) => ({ ...s, now: priceOn(s, today), perMonth: Math.round((priceOn(s, today) / EVERY[s.every]) * 100) / 100, next: nextCharge(s, today) })),
   };
+}
+
+// ---- CSV for the accountant (Estonian Excel / e-arveldaja: BOM, semicolons, decimal comma)
+
+const dmy = (iso: string) => (iso ? `${iso.slice(8)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "");
+const cellText = (v: string) => {
+  const t = /^[=+\-@]/.test(v) ? `'${v}` : v;
+  return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+export function expensesCsv(expenses: Expense[], registered: string | null) {
+  const head = ["Kuupäev", "Tarnija", "Arve nr", "Kirjeldus", "Põhjus", "Kategooria", "Summa EUR", "Tasus", "Hüvitatud", "Asutamiskulu", "Dokument", "ID"];
+  const lines = [...expenses].sort((a, b) => a.date.localeCompare(b.date)).map((e) =>
+    [
+      dmy(e.date), cellText(e.vendor), cellText(e.invoiceNo), cellText(e.what), cellText(e.why), cellText(e.category),
+      e.amount.toFixed(2).replace(".", ","), cellText(e.paidBy), e.paidBy === COMPANY ? "" : e.reimbursed ? "Jah" : "Ei",
+      isFounding(e, registered) ? "Jah" : "", cellText(e.receipt), cellText(e.id),
+    ].join(";"),
+  );
+  return "\uFEFF" + [head.join(";"), ...lines].join("\r\n") + "\r\n";
 }

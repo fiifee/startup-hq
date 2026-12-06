@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ExternalLink, X } from "lucide-react";
-import { CreateExpenseSheet, ExpenseTable, SubscriptionTable } from "@/components/expenses";
+import { Download, ExternalLink, X } from "lucide-react";
+import { CreateExpenseSheet, ExpenseTable, RegisteredOn, SubscriptionTable } from "@/components/expenses";
 import { AutoRefresh } from "@/components/shell";
 import { cardCls, h1Cls, h2Cls, money } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { CATEGORIES, COMPANY, readExpenses, summarize, type ExpenseSheet } from "@/lib/services/expenses";
+import { CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, type ExpenseSheet } from "@/lib/services/expenses";
 import { listFounders } from "@/lib/services/people";
 
 export const metadata = { title: "Expenses" };
@@ -79,6 +79,7 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
   const year = param("year") || today.slice(0, 4);
   const category = param("category");
   const who = param("who");
+  const missing = param("missing") === "1";
 
   let sheet: ExpenseSheet | null = null;
   let error = "";
@@ -113,17 +114,23 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
   const me = founders.find((f) => f.id === user.id);
   const opts = { categories: CATEGORIES, payers: [COMPANY, ...founders.map(first)], me: me ? first(me) : COMPANY };
 
-  const all = summarize(sheet.expenses, sheet.subscriptions, today);
+  const registered = await registeredOn();
+  const all = summarize(sheet.expenses, sheet.subscriptions, today, registered);
   const owed = all.byPayer.filter((p) => p.owed > 0);
   const inYear = sheet.expenses.filter((e) => year === "all" || e.date.startsWith(year));
-  const rows = inYear.filter((e) => (!category || e.category === category) && (!who || e.paidBy === who)).sort((a, b) => b.date.localeCompare(a.date));
-  const s = summarize(rows, sheet.subscriptions, today);
+  const inYearMissing = inYear.filter((e) => paperwork(e).length).length;
+  const rows = inYear
+    .filter((e) => (!category || e.category === category) && (!who || e.paidBy === who) && (!missing || paperwork(e).length))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const s = summarize(rows, sheet.subscriptions, today, registered);
+  const tableRows = rows.map((e) => ({ ...e, missing: paperwork(e), founding: isFounding(e, registered) }));
+  const exportHref = year === "all" ? "/api/expenses/export?from=&to=" : `/api/expenses/export?from=${year}-01-01&to=${year}-12-31`;
   const byMonth = new Map(s.byMonth.map((m) => [m.name, m.total]));
   const oldest = sheet.expenses.map((e) => e.date).filter(Boolean).sort()[0];
   const years = [...new Set([today.slice(0, 4), ...sheet.expenses.map((e) => e.date.slice(0, 4)).filter(Boolean)])].sort().reverse();
 
   const link = (patch: Record<string, string>) => {
-    const q = new URLSearchParams({ ...(year !== today.slice(0, 4) ? { year } : {}), ...(category ? { category } : {}), ...(who ? { who } : {}), ...patch });
+    const q = new URLSearchParams({ ...(year !== today.slice(0, 4) ? { year } : {}), ...(category ? { category } : {}), ...(who ? { who } : {}), ...(missing ? { missing: "1" } : {}), ...patch });
     for (const [k, v] of [...q]) if (!v) q.delete(k);
     return `/expenses${q.size ? `?${q}` : ""}`;
   };
@@ -135,9 +142,14 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
       <AutoRefresh seconds={20} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className={h1Cls}>Expenses</h1>
-        <a href={sheet.url} target="_blank" rel="noreferrer" className="text-sm text-ink-2 hover:text-ink inline-flex items-center gap-1.5">
-          Open in Google Sheets <ExternalLink className="w-3.5 h-3.5" aria-hidden />
-        </a>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-2">
+          <a href={exportHref} className="hover:text-ink inline-flex items-center gap-1.5">
+            Export for e-arveldaja (CSV) <Download className="w-3.5 h-3.5" aria-hidden />
+          </a>
+          <a href={sheet.url} target="_blank" rel="noreferrer" className="hover:text-ink inline-flex items-center gap-1.5">
+            Open in Google Sheets <ExternalLink className="w-3.5 h-3.5" aria-hidden />
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
@@ -159,12 +171,17 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
             </Link>
           ))}
         </nav>
-        {[["category", category], ["who", who]].filter(([, v]) => v).map(([k, v]) => (
+        {[["category", category], ["who", who], ["missing", missing ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => (
           <Link key={k} href={link({ [k]: "" })} className="h-8 px-3 rounded-full bg-accent-soft inline-flex items-center gap-1.5">
-            {k === "who" ? `Paid by ${v}` : v} <X className="w-3.5 h-3.5" aria-label="Clear filter" />
+            {k === "who" ? `Paid by ${v}` : k === "missing" ? "Missing paperwork" : v} <X className="w-3.5 h-3.5" aria-label="Clear filter" />
           </Link>
         ))}
-        <span className="ml-auto text-ink-2 tabular">{period}{category || who ? " · filtered" : ""}: <span className="text-ink font-medium">{money(s.total)}</span> in {rows.length} payment{rows.length === 1 ? "" : "s"}</span>
+        {inYearMissing > 0 && !missing && (
+          <Link href={link({ missing: "1" })} className="h-8 px-3 rounded-full bg-warn-soft text-warn inline-flex items-center">
+            {inYearMissing} payment{inYearMissing === 1 ? "" : "s"} missing paperwork
+          </Link>
+        )}
+        <span className="ml-auto text-ink-2 tabular">{period}{category || who || missing ? " · filtered" : ""}: <span className="text-ink font-medium">{money(s.total)}</span> in {rows.length} payment{rows.length === 1 ? "" : "s"}</span>
       </div>
 
       <section className={`${cardCls} p-4`}>
@@ -181,7 +198,11 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
           href={(p) => link({ who: p })}
           extra={(p) => {
             const o = s.byPayer.find((x) => x.name === p)?.owed ?? 0;
-            return o > 0 ? <span className="block text-[12px] text-warn">{money(o)} owed</span> : null;
+            return o > 0 ? (
+              <span className="block text-[12px] text-warn">
+                {money(o)} owed · <Link href={`/expenses/claim?who=${encodeURIComponent(p)}`} className="underline">Expense claim</Link>
+              </span>
+            ) : null;
           }}
         />
       </div>
@@ -191,7 +212,11 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
       </section>
 
       <section className={cardCls}>
-        <ExpenseTable rows={rows} opts={opts} />
+        <ExpenseTable rows={tableRows} opts={opts} />
+        <div className="px-4 py-3 border-t border-line flex flex-wrap items-center gap-x-6 gap-y-1">
+          <RegisteredOn value={registered ?? ""} />
+          {all.foundingTotal > 0 && <span className="text-sm text-ink-2 tabular">Founding costs (before registration): <span className="text-ink font-medium">{money(all.foundingTotal)}</span></span>}
+        </div>
       </section>
     </div>
   );

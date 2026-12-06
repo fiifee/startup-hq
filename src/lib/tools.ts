@@ -26,7 +26,7 @@ import { actorName, listFounders, userTz } from "./services/people";
 import { searchAll } from "./services/search";
 import { listOpenSuggestions } from "./services/suggestions";
 import { addTaskComment, createTask, getTaskDetail, listTasks, updateTask } from "./services/tasks";
-import { addExpense, addSubscription, CATEGORIES, COMPANY, readExpenses, summarize, updateExpense, updateSubscription } from "./services/expenses";
+import { addExpense, addSubscription, CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, updateExpense, updateSubscription } from "./services/expenses";
 
 export type ToolDef = {
   name: string;
@@ -980,6 +980,7 @@ export const TOOLS: ToolDef[] = [
     run: async (_actor, a) => {
       const sheet = await readExpenses();
       if (!sheet) return { note: "No expenses sheet yet. Someone can create it on the Expenses page." };
+      const registered = await registeredOn();
       const rows = sheet.expenses.filter(
         (e) =>
           (!a.from || e.date >= a.from) &&
@@ -989,8 +990,8 @@ export const TOOLS: ToolDef[] = [
       );
       return {
         sheet: sheet.url,
-        summary: summarize(rows, sheet.subscriptions),
-        rows: rows.sort((x, y) => y.date.localeCompare(x.date)).slice(0, a.limit ?? 50),
+        summary: summarize(rows, sheet.subscriptions, undefined, registered),
+        rows: rows.sort((x, y) => y.date.localeCompare(x.date)).slice(0, a.limit ?? 50).map((e) => ({ ...e, missing: paperwork(e), foundingCost: isFounding(e, registered) })),
       };
     },
   }),
@@ -1006,10 +1007,11 @@ export const TOOLS: ToolDef[] = [
       vendor: z.string().optional(),
       category: z.string().optional(),
       paid_by: z.string().optional().describe('"me" (default: your user), another first name, or "Company"'),
-      receipt_url: z.string().optional().describe("Link to the receipt, e.g. a Drive file"),
+      receipt_url: z.string().optional().describe("Link to the receipt, e.g. a Drive file (it is copied into Receipts/<year> in the team folder)"),
+      invoice_no: z.string().optional().describe("The supplier's invoice number; with the receipt it completes the paperwork"),
     },
     run: async (actor, a) => {
-      const row = await addExpense(actor, { date: a.date, what: a.what, amount: a.amount, why: a.why, vendor: a.vendor, category: a.category, paidBy: await payer(actor, a.paid_by), receipt: a.receipt_url });
+      const row = await addExpense(actor, { date: a.date, what: a.what, amount: a.amount, why: a.why, vendor: a.vendor, category: a.category, paidBy: await payer(actor, a.paid_by), receipt: a.receipt_url, invoiceNo: a.invoice_no });
       return { id: row.id, ok: true };
     },
   }),
@@ -1028,11 +1030,12 @@ export const TOOLS: ToolDef[] = [
       paid_by: z.string().optional(),
       reimbursed: z.boolean().optional(),
       receipt_url: z.string().optional(),
+      invoice_no: z.string().optional(),
     },
     run: async (actor, a) => {
       await updateExpense(actor, a.id, {
         date: a.date, what: a.what, amount: a.amount, why: a.why, vendor: a.vendor, category: a.category,
-        paidBy: a.paid_by === undefined ? undefined : await payer(actor, a.paid_by), reimbursed: a.reimbursed, receipt: a.receipt_url,
+        paidBy: a.paid_by === undefined ? undefined : await payer(actor, a.paid_by), reimbursed: a.reimbursed, receipt: a.receipt_url, invoiceNo: a.invoice_no,
       });
       return { ok: true };
     },

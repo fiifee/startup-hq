@@ -27,12 +27,37 @@ function put(tab: Tab, row: number, col: number, values: unknown[][], mode: stri
 const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
 
 export const calls: string[] = [];
+// Minimal Drive: files by id, a flag to make copies fail.
+type DFile = { id: string; name: string; mimeType: string; parents: string[]; webViewLink: string };
+export const drive = { files: new Map<string, DFile>(), failCopy: false, n: 0 };
+const addFile = (f: Omit<DFile, "id" | "webViewLink">) => {
+  const id = `fakeid-${++drive.n}-padding`;
+  const file = { ...f, id, webViewLink: `https://drive.google.com/file/d/${id}/view` };
+  drive.files.set(id, file);
+  return file;
+};
+export const seedFile = (name: string, parents: string[]) => addFile({ name, mimeType: "application/pdf", parents });
 globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
   const url = new URL(String(input));
   const method = init.method ?? "GET";
   const body = typeof init.body === "string" && init.body.startsWith("{") ? JSON.parse(init.body) : null;
   calls.push(`${method} ${url.pathname}`);
   if (url.hostname === "oauth2.googleapis.com") return json({ access_token: "t", expires_in: 3600 });
+  const folderMime = "application/vnd.google-apps.folder";
+  if (url.pathname === "/drive/v3/files" && method === "GET") {
+    const q = url.searchParams.get("q")!;
+    const name = q.match(/name = '((?:[^'\\]|\\.)*)'/)![1].replace(/\\(.)/g, "$1");
+    const parent = q.match(/and '([^']+)' in parents/)![1];
+    return json({ files: [...drive.files.values()].filter((f) => f.mimeType === folderMime && f.name === name && f.parents.includes(parent)) });
+  }
+  if (url.pathname === "/drive/v3/files" && method === "POST" && body.mimeType === folderMime) return json(addFile({ name: body.name, mimeType: folderMime, parents: body.parents }));
+  const copy = url.pathname.match(/^\/drive\/v3\/files\/([^/]+)\/copy$/);
+  if (copy) {
+    if (drive.failCopy) return new Response("boom", { status: 500 });
+    return json(addFile({ name: body.name, mimeType: drive.files.get(copy[1])!.mimeType, parents: body.parents }));
+  }
+  const meta = url.pathname.match(/^\/drive\/v3\/files\/([^/]+)$/);
+  if (meta && method === "GET") return json(drive.files.get(meta[1]));
   if (url.pathname === "/drive/v3/files" && method === "POST") {
     book.tabs = [{ sheetId: 0, title: "Sheet1", cells: [] }];
     return json({ id: "sheet1", name: body.name, mimeType: body.mimeType, webViewLink: "https://x", modifiedTime: "" });

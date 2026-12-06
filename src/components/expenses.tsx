@@ -171,7 +171,7 @@ export function ExpenseTable({ rows, opts }: { rows: ExpenseRow[]; opts: Options
                     {e.vendor && <span className="block text-ink-2 text-[13px]">{e.vendor}</span>}
                     {(e.missing.length > 0 || e.founding) && (
                       <span className="mt-1 flex flex-wrap gap-1">
-                        {e.missing.map((m) => <span key={m} className="text-xs rounded-full px-2 h-5 inline-flex items-center text-warn bg-warn-soft">{m === "receipt" ? "No receipt" : "No invoice no."}</span>)}
+                        {e.missing.length > 0 && <span className="text-xs rounded-full px-2 h-5 inline-flex items-center text-warn bg-warn-soft">{e.missing[0] === "receipt" ? "No receipt" : "No invoice no."}</span>}
                         {e.founding && <span className="text-xs rounded-full px-2 h-5 inline-flex items-center bg-accent-soft">Founding cost</span>}
                       </span>
                     )}

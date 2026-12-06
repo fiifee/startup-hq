@@ -115,7 +115,7 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
 
       {(view !== "done" || layout === "board") && (
         <div className={`${cardCls} p-3`}>
-          <QuickAddTask founders={founders} me={who !== "all" && who !== "me" && who !== "none" ? who : user.id} />
+          <QuickAddTask founders={founders} me={who !== "all" && who !== "me" && who !== "none" ? who : user.id} status={view === "backlog" ? "backlog" : undefined} />
         </div>
       )}
 

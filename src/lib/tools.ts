@@ -115,9 +115,9 @@ export const TOOLS: ToolDef[] = [
   def({
     name: "list_tasks",
     title: "List tasks",
-    description: "List tasks. By default only open ones (proposed, todo, doing, blocked).",
+    description: "List tasks. By default only open ones (proposed, todo, doing, blocked); backlog tasks are listed only when status includes 'backlog'.",
     input: {
-      status: z.array(z.enum(["proposed", "todo", "doing", "blocked", "done", "dropped"])).optional(),
+      status: z.array(z.enum(["proposed", "backlog", "todo", "doing", "blocked", "done", "dropped"])).optional(),
       assignee: z.string().optional().describe('"me", a user\'s name or email, or "none"'),
       search: z.string().optional(),
       due_before: date.optional(),
@@ -163,14 +163,14 @@ export const TOOLS: ToolDef[] = [
     name: "create_task",
     title: "Create task",
     description:
-      'Create a task. Use status "proposed" for action items you inferred (e.g. from a meeting) so a user confirms them; use "todo" when a user asked you to add it. Link it to a goal when it serves one.',
+      'Create a task. Use status "proposed" for action items you inferred (e.g. from a meeting) so a user confirms them; use "todo" when a user asked you to add it; use "backlog" for ideas and work the team is not planning to do yet. Link it to a goal when it serves one.',
     input: {
       title: z.string().min(1),
       description: z.string().optional().describe(READABLE),
       assignee: z.string().optional().describe('"me", a user\'s name or email'),
       due: date.optional(),
       priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
-      status: z.enum(["proposed", "todo", "doing", "blocked", "done"]).optional(),
+      status: z.enum(["proposed", "backlog", "todo", "doing", "blocked", "done"]).optional(),
       tags: z.array(z.string()).optional(),
       meeting_id: z.string().optional(),
       goal: goalRef.optional(),
@@ -197,7 +197,7 @@ export const TOOLS: ToolDef[] = [
       "Change a task's status, assignee, due date, priority, tags, title or description. If a person wrote the title/description, your new wording is filed as a suggestion for them to accept instead of overwriting.",
     input: {
       task: taskRef,
-      status: z.enum(["proposed", "todo", "doing", "blocked", "done", "dropped"]).optional(),
+      status: z.enum(["proposed", "backlog", "todo", "doing", "blocked", "done", "dropped"]).optional(),
       assignee: z.string().optional().describe('"me", a name, an email, or "none"'),
       due: date.nullable().optional().describe("YYYY-MM-DD, or null to clear"),
       priority: z.enum(["low", "normal", "high", "urgent"]).optional(),

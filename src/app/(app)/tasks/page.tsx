@@ -12,7 +12,7 @@ import { daysAgo } from "@/lib/view";
 
 export const metadata = { title: "Tasks" };
 
-const VIEWS = { open: ["doing", "blocked", "todo"], proposed: ["proposed"], done: ["done", "dropped"] } as const;
+const VIEWS = { open: ["doing", "blocked", "todo"], proposed: ["proposed"], backlog: ["backlog"], done: ["done", "dropped"] } as const;
 
 export default async function TasksPage(props: PageProps<"/tasks">) {
   const user = await requireUser();
@@ -80,7 +80,7 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
       </div>
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className={`flex gap-1 p-1 rounded-lg bg-sunken ${layout === "board" ? "invisible" : ""}`} role="tablist">
-          {(["open", "proposed", "done"] as const).map((v) => (
+          {(["open", "proposed", "backlog", "done"] as const).map((v) => (
             <Link
               key={v}
               href={link({ view: v })}
@@ -90,7 +90,7 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
                 view === v ? "bg-surface text-ink shadow-sm font-medium" : "text-ink-2 hover:text-ink"
               }`}
             >
-              {v === "open" ? "Open" : v === "proposed" ? "Proposed by AI" : "Done"}
+              {v === "open" ? "Open" : v === "proposed" ? "Proposed by AI" : v === "backlog" ? "Backlog" : "Done"}
             </Link>
           ))}
         </div>
@@ -115,7 +115,7 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
 
       {(view !== "done" || layout === "board") && (
         <div className={`${cardCls} p-3`}>
-          <QuickAddTask founders={founders} me={who !== "all" && who !== "me" && who !== "none" ? who : user.id} />
+          <QuickAddTask founders={founders} me={who !== "all" && who !== "me" && who !== "none" ? who : user.id} status={view === "backlog" ? "backlog" : undefined} />
         </div>
       )}
 
@@ -160,7 +160,7 @@ export default async function TasksPage(props: PageProps<"/tasks">) {
           <TaskList
             tasks={tasks}
             founders={founders}
-            empty={view === "proposed" ? "Nothing waiting for confirmation." : "Nothing finished yet."}
+            empty={view === "proposed" ? "Nothing waiting for confirmation." : view === "backlog" ? "Backlog is empty. Park ideas and not-now work here." : "Nothing finished yet."}
           />
         </section>
       )}

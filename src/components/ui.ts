@@ -77,6 +77,7 @@ export function dueLabel(date: Date | string | null): { text: string; tone: "lat
 
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   proposed: { label: "Proposed", cls: "border-dashed border-line-strong text-ink-2 bg-transparent" },
+  backlog: { label: "Backlog", cls: "border-line text-ink-3 bg-transparent" },
   todo: { label: "To do", cls: "border-line text-ink-2 bg-sunken" },
   doing: { label: "Doing", cls: "border-[#cdd9ea] text-[#2a4a73] bg-[#e7edf6] dark:bg-[#1c2532] dark:text-[#a9c2e6] dark:border-[#2d3c52]" },
   blocked: { label: "Blocked", cls: "border-[#efcbc6] text-danger bg-danger-soft dark:border-[#55302b]" },

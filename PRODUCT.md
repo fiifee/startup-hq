@@ -28,7 +28,7 @@ only confirm, decide and answer.
 
 The app is an MCP server with its own OAuth, so each person's own AI works as them on
 their own subscription. Every change records the person and the agent ("Anna's ChatGPT"),
-AI work is tinted in that person's colour, AI edits to human text become suggestions, and
+AI work is tinted in that person's colour, AI edits to human text become suggestions, and Ideas and not-now work go to a backlog, outside open counts.
 inferred items arrive as proposed until a person confirms them.
 
 ## Operating Context

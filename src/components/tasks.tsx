@@ -51,7 +51,7 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
   const [leave, setLeave] = useState(false);
   const decide = (keep: boolean) => {
     setLeave(true);
-    run(() => confirmTasksAction([String(task.number)], keep), keep ? "Confirmed" : undefined);
+    run(() => confirmTasksAction([String(task.number)], keep), keep ? (task.status === "backlog" ? "Moved to To do" : "Confirmed") : undefined);
   };
   return (
     <li className={`arrive flex items-center gap-3 pl-4 pr-3 py-2 min-h-12 [--mark-top:50%] [--mark-shift:-50%] ${task.createdAgent ? "ai-tint" : ""} ${pending && leave ? "leaving" : ""}`} style={{ ["--who" as string]: founders.find((f) => f.id === task.createdById)?.color ?? "#7b776f" }}>
@@ -69,6 +69,11 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
           {task.tags.map((t) => <span key={t} className="text-ink-3">#{t}</span>)}
         </div>
       </div>
+      {showConfirm && task.status === "backlog" && (
+        <button disabled={pending} onClick={() => decide(true)} title="Move to To do" className={btnSecondarySm}>
+          <Check className="w-3.5 h-3.5" /> <span className="hidden sm:inline">To do</span>
+        </button>
+      )}
       {showConfirm && task.status === "proposed" && (
         <div className="flex gap-1">
           <button disabled={pending} onClick={() => decide(true)} title="Confirm: move to To do" className={btnSecondarySm}>
@@ -103,7 +108,7 @@ export function ConfirmAll({ refs }: { refs: string[] }) {
   );
 }
 
-export function QuickAddTask({ founders, me, meetingId, goal, eventId }: { founders: Founder[]; me: string; meetingId?: string; goal?: string; eventId?: string }) {
+export function QuickAddTask({ founders, me, meetingId, goal, eventId, status }: { founders: Founder[]; me: string; meetingId?: string; goal?: string; eventId?: string; status?: "backlog" }) {
   const { pending, run } = useAction();
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState(me);
@@ -114,7 +119,7 @@ export function QuickAddTask({ founders, me, meetingId, goal, eventId }: { found
         e.preventDefault();
         if (!title.trim()) return;
         run(
-          () => createTaskAction({ title, assignee: assignee || null, due: due || null, meetingId, goal, eventId }),
+          () => createTaskAction({ title, assignee: assignee || null, due: due || null, meetingId, goal, eventId, status }),
           undefined,
           () => {
             setTitle("");
@@ -124,7 +129,7 @@ export function QuickAddTask({ founders, me, meetingId, goal, eventId }: { found
       }}
       className="flex flex-wrap gap-2"
     >
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task…" aria-label="New task title" className={`${inputCls} flex-1 min-w-[200px]`} />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={status === "backlog" ? "Add to backlog…" : "Add a task…"} aria-label="New task title" className={`${inputCls} flex-1 min-w-[200px]`} />
       <select value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assignee" className={selectCls}>
         <option value="">Unassigned</option>
         {founders.map((f) => <option key={f.id} value={f.id}>{shortName(f, founders)}</option>)}

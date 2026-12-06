@@ -32,7 +32,7 @@ export async function listGoals(f: { status?: string; includeClosed?: boolean } 
   const counts = await db.task.groupBy({
     by: ["goalId", "status"],
     _count: true,
-    where: { goalId: { in: goals.map((g) => g.id) }, status: { not: "dropped" } },
+    where: { goalId: { in: goals.map((g) => g.id) }, status: { notIn: ["dropped", "backlog"] } },
   });
   return goals.map((g) => {
     const mine = counts.filter((c) => c.goalId === g.id);
@@ -45,7 +45,7 @@ export async function listGoals(f: { status?: string; includeClosed?: boolean } 
 export async function getGoalDetail(ref: string | number) {
   const g = await findGoal(ref);
   const tasks = await db.task.findMany({ where: { goalId: g.id }, orderBy: [{ status: "asc" }, { number: "asc" }] });
-  const counted = tasks.filter((t) => t.status !== "dropped");
+  const counted = tasks.filter((t) => t.status !== "dropped" && t.status !== "backlog");
   return { ...g, tasks, progress: { total: counted.length, done: counted.filter((t) => t.status === "done").length, open: counted.filter((t) => t.status !== "done").length } };
 }
 

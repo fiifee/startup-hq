@@ -6,7 +6,7 @@ import { asksFromMentions } from "./asks";
 import { goalIdFor } from "./goals";
 import { resolveUser } from "./people";
 
-export const TASK_STATUSES = ["proposed", "todo", "doing", "blocked", "done", "dropped"] as const;
+export const TASK_STATUSES = ["proposed", "backlog", "todo", "doing", "blocked", "done", "dropped"] as const;
 export const OPEN_STATUSES = ["proposed", "todo", "doing", "blocked"];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];

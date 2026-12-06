@@ -69,6 +69,11 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
           {task.tags.map((t) => <span key={t} className="text-ink-3">#{t}</span>)}
         </div>
       </div>
+      {showConfirm && task.status === "backlog" && (
+        <button disabled={pending} onClick={() => decide(true)} title="Move to To do" className={btnSecondarySm}>
+          <Check className="w-3.5 h-3.5" /> <span className="hidden sm:inline">To do</span>
+        </button>
+      )}
       {showConfirm && task.status === "proposed" && (
         <div className="flex gap-1">
           <button disabled={pending} onClick={() => decide(true)} title="Confirm: move to To do" className={btnSecondarySm}>

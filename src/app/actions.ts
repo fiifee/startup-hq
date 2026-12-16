@@ -4,6 +4,7 @@
  * Everything a user does by hand in the UI. Each action runs as that user
  * (no agent), through the same services the AI uses.
  */
+import { backUp } from "@/lib/services/backup";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -551,6 +552,11 @@ export async function setDriveFolderAction(folderIdOrUrl: string) {
 export async function disconnectDriveAction() {
   await requireOwner();
   return attempt(() => disconnectDrive());
+}
+
+export async function backUpAction() {
+  await requireOwner();
+  return attempt(async () => void (await backUp()));
 }
 
 // ---- Settings

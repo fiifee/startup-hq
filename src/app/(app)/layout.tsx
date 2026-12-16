@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { Capture } from "@/components/capture";
 import { firstName } from "@/components/people";
 import { AutoRefresh, Shell } from "@/components/shell";
 import { TimezoneSync } from "@/components/timeline";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { backupStatus } from "@/lib/services/backup";
 import { listFounders } from "@/lib/services/people";
 
 // Server actions here may hand work to the user's AI after responding (summaries, brief updates).
@@ -11,7 +13,7 @@ export const maxDuration = 300;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [proposed, proposedEvents, suggestions, keys, asks, founders, open] = await Promise.all([
+  const [proposed, proposedEvents, suggestions, keys, asks, founders, open, backup] = await Promise.all([
     db.task.count({ where: { status: "proposed" } }),
     db.event.count({ where: { status: "proposed" } }),
     db.suggestion.count({ where: { status: "open" } }),
@@ -19,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     db.ask.count({ where: { toId: user.id, status: "open" } }),
     listFounders(),
     db.task.groupBy({ by: ["assigneeId", "status"], _count: true, where: { status: { in: ["todo", "doing", "blocked"] } } }),
+    backupStatus(),
   ]);
   const team = founders.map((f) => ({
     id: f.id,
@@ -31,6 +34,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }));
   return (
     <Shell user={user} team={team} reviewCount={proposed + proposedEvents + suggestions + asks}>
+      {user.isOwner && backup.stale && (
+        <p role="status" className="max-w-3xl mx-auto mb-4 text-sm text-danger">
+          {backup.at ? "The database has not been backed up for over two days." : "The database has never been backed up."} <Link href="/settings#backups" className="underline underline-offset-2">Back up now</Link>
+        </p>
+      )}
       {children}
       <AutoRefresh />
       <TimezoneSync current={user.timezone} pinned={user.timezonePinned} />

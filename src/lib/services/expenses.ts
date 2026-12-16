@@ -5,7 +5,7 @@ import { db } from "../db";
 import { driveFileId } from "../links";
 import { driveFetch, driveStatus } from "../google";
 import { logActivity } from "./activity";
-import { createFile, fileMeta } from "./drive";
+import { createFile, ensureFolder, fileMeta } from "./drive";
 
 /**
  * Expenses live in a Google Sheet and stay there, like the CIMIT checklist: the app
@@ -17,7 +17,6 @@ import { createFile, fileMeta } from "./drive";
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const KEY = "expenses.sheetId";
 const REGISTERED_KEY = "company.registeredOn";
-const FOLDER = "application/vnd.google-apps.folder";
 // The bank statement is the source document for these (RPS § 7).
 const NO_PAPERWORK = "Bank & fees";
 
@@ -329,20 +328,6 @@ export type ExpenseInput = {
   date: string; what: string; amount: number; category?: string; why?: string; vendor?: string;
   paidBy?: string; reimbursed?: boolean; receipt?: string; invoiceNo?: string;
 };
-
-const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
-async function ensureFolder(name: string, parent: string) {
-  const query = `mimeType = '${FOLDER}' and name = '${esc(name)}' and '${esc(parent)}' in parents and trashed = false`;
-  const found = await (await driveFetch(`/drive/v3/files?${new URLSearchParams({ q: query, fields: "files(id)", supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`)).json();
-  if (found.files?.[0]) return found.files[0].id as string;
-  const made = await driveFetch(`/drive/v3/files?fields=id&supportsAllDrives=true`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
-  });
-  return (await made.json()).id as string;
-}
 
 /**
  * A receipt that is a Drive file is copied into Receipts/<year> in the team folder, so the

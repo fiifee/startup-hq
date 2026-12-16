@@ -158,6 +158,22 @@ Vercel with the Neon integration; `vercel-build` runs the migrations.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth web client |
 | `CRON_SECRET` | Protects `/api/cron/weekly` |
 
+### Backups
+
+Every night `/api/cron/daily` saves every table as one `.json.gz` file in the folder
+"Startup HQ backups" in the Drive of the Google account connected in Settings. The owner sees a warning when
+the last backup is over two days old and can run one in **Settings → Backups**.
+
+To restore, make a **new, empty** database and fill it, then point the app at it:
+
+```bash
+DATABASE_URL=… DATABASE_URL_UNPOOLED=… npx prisma migrate deploy
+DATABASE_URL=… npm run db:restore -- "startup-hq 2026-12-17 0500 UTC.json.gz"
+```
+
+It refuses a database that already has data. Keep a copy of `APP_SECRET` somewhere safe:
+without it the restored AI keys and Drive connection have to be entered again.
+
 <details>
 <summary>Setting up the Google OAuth client</summary>
 

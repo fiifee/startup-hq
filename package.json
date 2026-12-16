@@ -12,7 +12,9 @@
     "db:migrate": "prisma migrate deploy",
     "seed:demo": "tsx --tsconfig tsconfig.json scripts/seed-demo.ts",
     "test:expenses": "tsx --tsconfig tsconfig.json scripts/test-expenses.ts",
-    "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts"
+    "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts",
+    "db:restore": "tsx --tsconfig tsconfig.json scripts/restore-backup.ts",
+    "test:backup": "tsx --tsconfig tsconfig.json scripts/test-backup.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.74",

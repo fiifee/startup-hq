@@ -1,8 +1,9 @@
-import { AiKeys, ApiTokens, AutoAIToggle, CodeBlock, DriveDisconnect, FolderPicker, Founders, Grants, ProfileForm, SummaryFormat, TimezonePicker } from "@/components/settings";
-import { btnPrimary, btnSecondary, cardCls, h1Cls, h2Cls } from "@/components/ui";
+import { AiKeys, ApiTokens, AutoAIToggle, BackUpNow, CodeBlock, DriveDisconnect, FolderPicker, Founders, Grants, ProfileForm, SummaryFormat, TimezonePicker } from "@/components/settings";
+import { btnPrimary, btnSecondary, cardCls, h1Cls, h2Cls, relative } from "@/components/ui";
 import { requestOrigin, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { driveStatus } from "@/lib/google";
+import { backupStatus } from "@/lib/services/backup";
 import { getMeetingFormat } from "@/lib/services/format";
 import { listFounders } from "@/lib/services/people";
 
@@ -25,13 +26,14 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
   const sp = await props.searchParams;
   const base = await requestOrigin();
   const mcpUrl = `${base}/api/mcp`;
-  const [founders, keys, tokens, grants, drive, format] = await Promise.all([
+  const [founders, keys, tokens, grants, drive, format, backup] = await Promise.all([
     listFounders(),
     db.aiKey.findMany({ where: { userId: user.id }, select: { provider: true, model: true, last4: true } }),
     db.apiToken.findMany({ where: { userId: user.id, revokedAt: null }, orderBy: { createdAt: "desc" } }),
     db.oAuthGrant.findMany({ where: { userId: user.id, revokedAt: null }, include: { client: true }, orderBy: { createdAt: "desc" } }),
     driveStatus(),
     getMeetingFormat(),
+    backupStatus(),
   ]);
 
   return (
@@ -122,6 +124,15 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
           ) : (
             <a href="/api/auth/drive" className={btnPrimary}>Connect Google Drive</a>
           )}
+        </Section>
+      )}
+
+      {user.isOwner && (
+        <Section id="backups" title="Backups" intro="Every night the whole database is copied to the folder “Startup HQ backups” in your own Google Drive. Don’t share that folder: it holds everyone’s data.">
+          <p className={`text-sm ${backup.stale ? "text-danger" : ""}`}>
+            {backup.at ? <>Last backup {relative(backup.at)} · <a href={backup.url!} target="_blank" rel="noreferrer" className="underline underline-offset-2">open in Drive</a></> : "No backup yet."}
+          </p>
+          <div><BackUpNow /></div>
         </Section>
       )}
 

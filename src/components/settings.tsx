@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Check, Copy, Trash2 } from "lucide-react";
 import {
-  addFounderAction, createApiTokenAction, deleteAiKeyAction, disconnectDriveAction, removeFounderAction, revokeApiTokenAction,
+  addFounderAction, backUpAction, createApiTokenAction, deleteAiKeyAction, disconnectDriveAction, removeFounderAction, revokeApiTokenAction,
   pinTimezoneAction, revokeGrantAction, saveAiKeyAction, setAiModelAction, setAutoAIAction, setDriveFolderAction, setMeetingFormatAction, updateProfileAction,
 } from "@/app/actions";
 import { THEMES, type ThemeId } from "@/lib/themes";
@@ -275,6 +275,11 @@ export function DriveDisconnect() {
       Disconnect
     </button>
   );
+}
+
+export function BackUpNow() {
+  const { pending, run } = useAction();
+  return <button disabled={pending} onClick={() => run(() => backUpAction(), "Backed up")} className={btnPrimary}>{pending ? "Backing up…" : "Back up now"}</button>;
 }
 
 /** One switch for all background AI work, always on the user's own key. */

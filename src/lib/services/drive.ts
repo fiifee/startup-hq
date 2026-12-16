@@ -15,6 +15,21 @@ async function rootFolder(folderId?: string) {
   return id;
 }
 
+const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+/** The id of a folder by name, made if it is not there yet. */
+export async function ensureFolder(name: string, parent: string) {
+  const query = `mimeType = '${FOLDER}' and name = '${esc(name)}' and '${esc(parent)}' in parents and trashed = false`;
+  const found = await (await driveFetch(`/drive/v3/files?${new URLSearchParams({ q: query, fields: "files(id)", supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`)).json();
+  if (found.files?.[0]) return found.files[0].id as string;
+  const made = await driveFetch(`/drive/v3/files?fields=id&supportsAllDrives=true`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+  });
+  return (await made.json()).id as string;
+}
+
 export async function listFolder(folderId?: string): Promise<DriveFile[]> {
   const id = await rootFolder(folderId);
   const q = `'${id.replace(/'/g, "")}' in parents and trashed = false`;

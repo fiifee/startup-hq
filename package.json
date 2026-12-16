@@ -11,7 +11,8 @@
     "vercel-build": "prisma migrate deploy && next build",
     "db:migrate": "prisma migrate deploy",
     "seed:demo": "tsx --tsconfig tsconfig.json scripts/seed-demo.ts",
-    "test:expenses": "tsx --tsconfig tsconfig.json scripts/test-expenses.ts"
+    "test:expenses": "tsx --tsconfig tsconfig.json scripts/test-expenses.ts",
+    "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.74",

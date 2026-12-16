@@ -94,3 +94,6 @@ export function eventLinks(e: { url?: string | null; links?: unknown }): EventLi
   const list = (Array.isArray(e.links) ? (e.links as EventLink[]) : []).map((l) => (l.label === "Link" ? { ...l, label: "" } : l));
   return cleanLinks([...list, ...(e.url ? [{ label: "", url: e.url }] : [])]);
 }
+
+/** The file id in a Google Drive or Docs link. */
+export const driveFileId = (url: string) => url.match(/^https:\/\/(?:drive|docs)\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]{10,})/)?.[1];

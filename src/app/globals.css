@@ -333,6 +333,7 @@ a.press:active {
 .prose-hq code { font-family: var(--font-mono); font-size: 0.9em; background: var(--sunken); padding: 0.05rem 0.3rem; border-radius: 4px; }
 .prose-hq pre { background: var(--sunken); padding: 0.6rem 0.8rem; border-radius: 6px; overflow-x: auto; }
 .prose-hq pre code { background: none; padding: 0; }
+.prose-hq img { max-height: 32rem; border: 1px solid var(--line); border-radius: 6px; }
 .prose-hq blockquote { border-left: 1px solid var(--line-strong); padding-left: 0.9rem; color: var(--ink-2); }
 .prose-hq table { border-collapse: collapse; }
 .prose-hq th, .prose-hq td { border: 1px solid var(--line); padding: 0.2rem 0.5rem; }

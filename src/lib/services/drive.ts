@@ -44,6 +44,23 @@ export async function fileMeta(fileId: string): Promise<DriveFile> {
   return res.json();
 }
 
+/**
+ * A screen-sized copy of a picture in the shared folder, straight from Drive: nothing is stored.
+ * Null when the file is not a picture or sits outside the folder, since the connected account can see more than the team should.
+ */
+export async function driveImage(fileId: string): Promise<Response | null> {
+  const root = await rootFolder();
+  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?fields=mimeType,parents,thumbnailLink`);
+  const file: { mimeType: string; parents?: string[]; thumbnailLink?: string } = await res.json();
+  if (!file.mimeType.startsWith("image/") || !file.thumbnailLink) return null;
+  let parent = file.parents?.[0];
+  // shortcut: looks 10 folders up, raise it if pictures are ever nested deeper.
+  for (let i = 0; parent && parent !== root && i < 10; i++) parent = (await fileMeta(parent)).parents?.[0];
+  if (parent !== root) return null;
+  const image = await driveFetch(file.thumbnailLink.replace(/=s\d+$/, "=s1600"));
+  return /^image\/(png|jpeg|webp|gif)\b/.test(image.headers.get("content-type") ?? "") ? image : null;
+}
+
 const EXPORTS: Record<string, string> = {
   "application/vnd.google-apps.document": "text/markdown",
   "application/vnd.google-apps.spreadsheet": "text/csv",

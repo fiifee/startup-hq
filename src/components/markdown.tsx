@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { driveFileId } from "@/lib/links";
 
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
 
@@ -23,12 +24,15 @@ const HREF: Record<string, string> = { T: "/tasks/", E: "/timeline/", G: "/goals
 /**
  * T-12, D-3, E-4 and G-2 become links, and a single line break stays a line
  * break (Markdown would join the lines). Code and existing links are left alone.
+ * An image with a Drive link loads through the app, and a click opens it in Drive.
  */
 export function remarkRefsAndBreaks() {
   return (tree: MdNode) => {
     const walk = (n: MdNode) => {
       if (!n.children || n.type === "link") return;
       n.children = n.children.flatMap((c) => {
+        const fileId = c.type === "image" && driveFileId(c.url ?? "");
+        if (fileId) return [{ type: "link", url: c.url, children: [{ ...c, url: `/api/drive/image/${fileId}` }] }];
         if (c.type !== "text") {
           walk(c);
           return [c];

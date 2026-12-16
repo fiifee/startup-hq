@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { actorName, listFounders } from "./people";
 import type { Actor } from "../actor";
 import { db } from "../db";
+import { driveFileId } from "../links";
 import { driveFetch, driveStatus } from "../google";
 import { logActivity } from "./activity";
 import { createFile, fileMeta } from "./drive";
@@ -329,7 +330,6 @@ export type ExpenseInput = {
   paidBy?: string; reimbursed?: boolean; receipt?: string; invoiceNo?: string;
 };
 
-const driveFileId = (url: string) => url.match(/^https:\/\/(?:drive|docs)\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]{10,})/)?.[1];
 const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
 async function ensureFolder(name: string, parent: string) {

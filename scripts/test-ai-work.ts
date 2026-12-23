@@ -125,8 +125,8 @@ async function main() {
   // Two AIs asking at the same moment: one gets it
   const race = await createTask(asker, { title: "aiq: race" });
   await offerToAI(asker, race.number, "S");
-  const both = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
-  assert.deepEqual(both.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  const rivals = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
+  assert.deepEqual(rivals.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
   assert.equal(await db.aiRun.count({ where: { taskId: race.id } }), 1);
 
   // Approval does not stretch or come back

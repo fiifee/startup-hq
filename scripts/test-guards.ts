@@ -15,7 +15,7 @@ import { revertActivity } from "@/lib/services/activity";
 import { calendarFeed, calendarPath, calendarUser, resetCalendar } from "@/lib/services/calendar";
 import { createContact, deleteContact, dueContacts, logContact, updateContact } from "@/lib/services/contacts";
 import { createEvent, updateEvent } from "@/lib/services/events";
-import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
+import { createMeeting, deleteMeeting, saveMeetingOutcome, updateMeeting } from "@/lib/services/meetings";
 import { createNote, updateNote } from "@/lib/services/notes";
 import { sinceLastVisit } from "@/lib/services/since";
 import { resolveSuggestion } from "@/lib/services/suggestions";
@@ -64,6 +64,10 @@ async function main() {
   const day2 = await createEvent(person, { title: `Guardcamp ${stamp} day 2`, startsAt: new Date("2031-03-01T12:00:00Z") });
   assert.equal(day2.duplicate, false);
   assert.equal((await createEvent(person, { title: `Guardcamp ${stamp} day 1`, startsAt: day1.event.startsAt })).duplicate, true);
+  // A person's look-alike at another time or kind is added; an AI's is not.
+  const deadline = { title: `Guardcamp ${stamp} day 1 application`, kind: "deadline", startsAt: day1.event.startsAt };
+  assert.equal((await createEvent(claude, deadline)).duplicate, true);
+  assert.equal((await createEvent(person, deadline)).duplicate, false);
   const moved = await updateEvent(person, String(day1.event.number), { startsAt: new Date("2031-03-05T15:00:00Z") });
   assert.equal(moved.event.endsAt?.toISOString(), "2031-03-05T16:00:00.000Z");
 
@@ -117,6 +121,11 @@ async function main() {
   await db.note.delete({ where: { id: draft.id } });
   await db.note.updateMany({ where: { id: { in: others } }, data: { archivedAt: null } });
   await db.task.delete({ where: { id: shipped.id } });
+
+  // Two summaries of one meeting: the second to finish writes nothing.
+  const talk = await createMeeting(person, { title: "guard: twice", transcript: "A: hello" });
+  await saveMeetingOutcome(claude, talk.id, { summary: "guard: first" }, "Claude", null);
+  await assert.rejects(saveMeetingOutcome(claude, talk.id, { summary: "guard: second" }, "Claude", null), /summarised while/);
 
   // Contacts: no double entries, a due follow-up reaches its owner, and AI cannot rewrite a person's words.
   await db.contact.deleteMany({ where: { name: { startsWith: "guard:" } } });

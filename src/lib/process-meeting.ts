@@ -55,5 +55,6 @@ export async function processMeetingWithKey(userId: string, meetingId: string, p
       followUps: output.followUps,
     },
     actorName(founders, userId, m.agent),
+    meeting.processedAt,
   );
 }

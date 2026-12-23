@@ -51,15 +51,16 @@ export async function briefStaleness(noteId: string) {
   const times = [last?.updatedAt, reviewed ? new Date(reviewed.value) : null].filter((d): d is Date => !!d);
   const since = times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : new Date(0);
   const blockIds = (await db.block.findMany({ where: { noteId }, select: { id: true } })).map((b) => b.id);
-  const changes = await db.activity.findMany({
+  // Newest 200, then oldest first: a busy fortnight drops old news, not today's.
+  const newest = await db.activity.findMany({
     where: {
       createdAt: { gt: since },
       NOT: [{ entityType: "block", entityId: { in: blockIds } }, { entityType: "suggestion" }],
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "desc" },
     take: 200,
   });
-  return { since: times.length ? since : null, changes };
+  return { since: times.length ? since : null, changes: newest.reverse() };
 }
 
 const REVIEWED_KEY = "brief.reviewedAt";

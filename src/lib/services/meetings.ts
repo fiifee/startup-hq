@@ -81,12 +81,17 @@ export type MeetingOutcome = {
  * log, action items as *proposed* tasks a founder confirms, and follow-ups on the
  * next agenda. Everything carries the actor, so it shows whose AI wrote it.
  */
-export async function saveMeetingOutcome(actor: Actor, meetingId: string, outcome: MeetingOutcome, label: string) {
+/** `seen` is processedAt as it was before a slow summary: if another run finished meanwhile, this one is dropped. */
+export async function saveMeetingOutcome(actor: Actor, meetingId: string, outcome: MeetingOutcome, label: string, seen?: Date | null) {
   const m = await getMeeting(meetingId);
   const assignees = await Promise.all(
     (outcome.actionItems ?? []).map((a) => resolveUser(a.assignee ?? null, actor).catch(() => null)),
   );
   return db.$transaction(async (tx) => {
+    // Claims the meeting first: the row stays locked until this run is written.
+    if (seen !== undefined && !(await tx.meeting.updateMany({ where: { id: m.id, processedAt: seen }, data: { processedAt: new Date() } })).count) {
+      throw new Error("This meeting was summarised while this ran, so nothing was added twice.");
+    }
     const last = await tx.block.findFirst({ where: { noteId: m.noteId }, orderBy: { position: "desc" } });
     let pos = last?.position ?? 0;
     for (const content of splitBlocks(outcome.summary)) {

@@ -181,7 +181,10 @@ function when(f: Partial<EventForm>) {
 function endOf(f: EventForm) {
   const day = f.endDate || (f.endTime ? f.date : null);
   if (!day) return null;
-  return parseWhen(f.endTime && f.time ? `${day} ${f.endTime}` : day, f.timezone).date;
+  // 22:00 to 01:00 with no end date ends the next morning.
+  const overnight = !f.endDate && !!f.time && !!f.endTime && f.endTime < f.time;
+  const end = parseWhen(f.endTime && f.time ? `${day} ${f.endTime}` : day, f.timezone).date;
+  return overnight ? new Date(+end + 86_400_000) : end;
 }
 
 export async function createEventAction(f: EventForm) {
@@ -404,11 +407,13 @@ export async function captureAction(kind: "task" | "note" | "meeting", text: str
   return attempt(async () => {
     if (kind === "task") {
       const { title, due, repeat } = readTask(first, ymd(new Date(), user.timezone));
-      const t = await createTask(actor, { title: title.slice(0, 300), description: rest.join("\n").trim(), assignee: user.id, dueDate: dateOrNull(due), repeat });
+      // A long first line is cut for the title, so all of it goes underneath too.
+      const t = await createTask(actor, { title: title.slice(0, 300), description: title.length > 300 ? body : rest.join("\n").trim(), assignee: user.id, dueDate: dateOrNull(due), repeat });
       return { href: `/tasks/${t.number}`, label: `T-${t.number}` };
     }
     if (kind === "note") {
-      const n = await createNote(actor, { title: first.replace(/^#+\s*/, "").slice(0, 200), content: rest.join("\n").trim() || undefined });
+      const heading = first.replace(/^#+\s*/, "");
+      const n = await createNote(actor, { title: heading.slice(0, 200), content: (heading.length > 200 ? body : rest.join("\n").trim()) || undefined });
       return { href: `/notes/${n.id}`, label: "note" };
     }
     const today = new Date();

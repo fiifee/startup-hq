@@ -106,7 +106,8 @@ export async function createEvent(actor: Actor, input: EventInput) {
   check(input.importance, IMPORTANCE, "importance");
   if (input.timezone && !isValidTz(input.timezone)) throw new Error(`Unknown time zone ${input.timezone}`);
   const dup = await findDuplicate(title, input.startsAt);
-  if (dup) return { event: dup, duplicate: true };
+  // A person adding by hand means it, unless it is the very same moment and kind.
+  if (dup && (isAI(actor) || (+dup.startsAt === +input.startsAt && dup.kind === (input.kind ?? "event")))) return { event: dup, duplicate: true };
   return db.$transaction(async (tx) => {
     const e = await tx.event.create({
       data: {

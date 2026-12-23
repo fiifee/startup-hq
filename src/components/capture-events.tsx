@@ -13,6 +13,7 @@ export type DraftEvent = {
   importance: string;
   date: string;
   time: string;
+  endDate?: string | null;
   endTime: string;
   timezone: string;
   location: string;

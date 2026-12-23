@@ -194,24 +194,29 @@ export function Capture({ hasKey, autoAI, color, firstName, userTz }: { hasKey: 
     if (chosen.some((d) => !d.date || !d.title.trim())) return void toast.error("Every event needs a title and a date");
     setBusy(true);
     const added: number[] = [];
+    const already: number[] = [];
     for (const d of chosen) {
       const r = await createEventAction({
         title: d.title, kind: d.kind, importance: d.importance, date: d.date, time: d.time || undefined,
-        endTime: d.endTime || null, timezone: d.timezone, location: d.location, links: d.links, description: d.description,
+        endDate: d.endDate && d.endDate >= d.date ? d.endDate : null, endTime: d.endTime || null, timezone: d.timezone, location: d.location, links: d.links, description: d.description,
         source: `Pasted by ${firstName}`, sourceQuote: d.dateText || draftSource.split("\n").find((l) => l.trim())?.slice(0, 300),
       });
       if (!r.ok) {
         setBusy(false);
         return void toast.error(r.error);
       }
-      added.push((r.data as { number: number }).number);
+      const saved = r.data as { number: number; duplicate: boolean };
+      (saved.duplicate ? already : added).push(saved.number);
     }
     setBusy(false);
     setDrafts(null);
     setText("");
     setOpen(false);
-    toast.success(added.length === 1 ? `Added E-${added[0]} to the timeline` : `Added ${added.length} events to the timeline`);
-    router.push(added.length === 1 ? `/timeline/${added[0]}` : "/timeline");
+    const kept = already.length ? `Already on the timeline: ${already.map((n) => `E-${n}`).join(", ")}.` : "";
+    if (added.length) toast.success(`${added.length === 1 ? `Added E-${added[0]} to the timeline` : `Added ${added.length} events to the timeline`}. ${kept}`);
+    else toast.info(kept || "Nothing to add.");
+    const all = [...added, ...already];
+    router.push(all.length === 1 ? `/timeline/${all[0]}` : "/timeline");
   }
 
   return (

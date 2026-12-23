@@ -44,148 +44,151 @@ async function main() {
   // Real queued work is put aside so the order below is only this test's.
   const others = (await db.task.findMany({ where: { aiSize: { not: "" } } })).map((t) => ({ id: t.id, aiSize: t.aiSize }));
   await db.task.updateMany({ where: { id: { in: others.map((o) => o.id) } }, data: { aiSize: "" } });
-  const get = async (id: string) => (await aiTasks()).find((t) => t.id === id)!;
+  // Restored even when an assertion fails.
+  try {
+    const get = async (id: string) => (await aiTasks()).find((t) => t.id === id)!;
 
-  // An AI can only suggest handing work over; nobody can take it until a person agrees.
-  const check = await createTask(asker, { title: "aiq: weekly check", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000), assignee: users[0].id });
-  assert.equal((await offerToAI(ai(users[0].id, "Claude"), check.number, "S")).waitingForOk, true);
-  await assert.rejects(claimWork(runner, check.number), /not approved/);
-  await offerToAI(asker, check.number, "S");
-  // An AI rewording it needs a new OK. (The text is the person's here, so make it the AI's first.)
-  const aiText = await createTask(ai(users[0].id, "Claude"), { title: "aiq: drafted" });
-  await offerToAI(asker, aiText.number, "S");
-  await updateTask(ai(users[0].id, "Claude"), aiText.number, { title: "aiq: drafted differently" });
-  assert.equal((await get(aiText.id)).state, "unapproved");
+    // An AI can only suggest handing work over; nobody can take it until a person agrees.
+    const check = await createTask(asker, { title: "aiq: weekly check", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000), assignee: users[0].id });
+    assert.equal((await offerToAI(ai(users[0].id, "Claude"), check.number, "S")).waitingForOk, true);
+    await assert.rejects(claimWork(runner, check.number), /not approved/);
+    await offerToAI(asker, check.number, "S");
+    // An AI rewording it needs a new OK. (The text is the person's here, so make it the AI's first.)
+    const aiText = await createTask(ai(users[0].id, "Claude"), { title: "aiq: drafted" });
+    await offerToAI(asker, aiText.number, "S");
+    await updateTask(ai(users[0].id, "Claude"), aiText.number, { title: "aiq: drafted differently" });
+    assert.equal((await get(aiText.id)).state, "unapproved");
 
-  // Fits what is left, biggest priority first
-  const big = await createTask(asker, { title: "aiq: big", priority: "urgent" });
-  await offerToAI(asker, big.number, "XL");
-  await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 40, fiveHourResetsAt: new Date(Date.now() + 3_600_000) });
-  const work = await findWork(users[1].id);
-  assert.deepEqual(work.jobs.map((j) => [j.task.title, j.fits]), [["aiq: big", false], ["aiq: weekly check", true]]);
+    // Fits what is left, biggest priority first
+    const big = await createTask(asker, { title: "aiq: big", priority: "urgent" });
+    await offerToAI(asker, big.number, "XL");
+    await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 40, fiveHourResetsAt: new Date(Date.now() + 3_600_000) });
+    const work = await findWork(users[1].id);
+    assert.deepEqual(work.jobs.map((j) => [j.task.title, j.fits]), [["aiq: big", false], ["aiq: weekly check", true]]);
 
-  // One AI gets it
-  const both = await Promise.allSettled([claimWork(runner, check.number), claimWork(ai(users[0].id, "Claude"), check.number)]);
-  assert.equal(both.filter((r) => r.status === "fulfilled").length, 1);
-  await releaseWork(asker, check.number, "test");
-  await claimWork(runner, check.number);
-  assert.equal((await db.task.findUniqueOrThrow({ where: { id: check.id } })).status, "doing");
-  await assert.rejects(submitWork(ai(users[0].id, "Claude"), check.number, "not mine"), /Claim/);
-  await assert.rejects(reviewWork(runner, check.number, true), /A person/);
+    // One AI gets it
+    const both = await Promise.allSettled([claimWork(runner, check.number), claimWork(ai(users[0].id, "Claude"), check.number)]);
+    assert.equal(both.filter((r) => r.status === "fulfilled").length, 1);
+    await releaseWork(asker, check.number, "test");
+    await claimWork(runner, check.number);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: check.id } })).status, "doing");
+    await assert.rejects(submitWork(ai(users[0].id, "Claude"), check.number, "not mine"), /Claim/);
+    await assert.rejects(reviewWork(runner, check.number, true), /A person/);
 
-  // Cost is measured from the two readings
-  await reportCapacity(users[1].id, { fiveHourUsed: 47, fiveHourResetsAt: (await db.aiCapacity.findUniqueOrThrow({ where: { userId: users[1].id } })).fiveHourResetsAt });
-  await submitWork(runner, check.number, "All fine.");
-  assert.equal((await db.aiRun.findFirstOrThrow({ where: { taskId: check.id, outcome: "submitted" } })).units, 7);
-  await assert.rejects(claimWork(runner, check.number), /waiting to be checked/);
+    // Cost is measured from the two readings
+    await reportCapacity(users[1].id, { fiveHourUsed: 47, fiveHourResetsAt: (await db.aiCapacity.findUniqueOrThrow({ where: { userId: users[1].id } })).fiveHourResetsAt });
+    await submitWork(runner, check.number, "All fine.");
+    assert.equal((await db.aiRun.findFirstOrThrow({ where: { taskId: check.id, outcome: "submitted" } })).units, 7);
+    await assert.rejects(claimWork(runner, check.number), /waiting to be checked/);
 
-  // Accepting finishes it and offers the next round the same way
-  await reviewWork(asker, check.number, true);
-  const next = await db.task.findFirstOrThrow({ where: { title: "aiq: weekly check", status: "todo" } });
-  assert.deepEqual([next.aiSize, next.aiApproved, next.aiRunId], ["S", true, null]);
+    // Accepting finishes it and offers the next round the same way
+    await reviewWork(asker, check.number, true);
+    const next = await db.task.findFirstOrThrow({ where: { title: "aiq: weekly check", status: "todo" } });
+    assert.deepEqual([next.aiSize, next.aiApproved, next.aiRunId], ["S", true, null]);
 
-  // The next round is not offered until it is nearly due
-  assert.equal((await get(next.id)).state, "later");
-  await assert.rejects(claimWork(runner, next.number), /not due/);
-  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
-  assert.equal((await aiTasks(new Date("2027-01-08T09:00:00Z"))).find((t) => t.id === next.id)!.state, "later");
-  assert.equal((await aiTasks(new Date("2027-01-10T09:00:00Z"))).find((t) => t.id === next.id)!.state, "open");
-  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date() } });
+    // The next round is not offered until it is nearly due
+    assert.equal((await get(next.id)).state, "later");
+    await assert.rejects(claimWork(runner, next.number), /not due/);
+    await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
+    assert.equal((await aiTasks(new Date("2027-01-08T09:00:00Z"))).find((t) => t.id === next.id)!.state, "later");
+    assert.equal((await aiTasks(new Date("2027-01-10T09:00:00Z"))).find((t) => t.id === next.id)!.state, "open");
+    await db.task.update({ where: { id: next.id }, data: { dueDate: new Date() } });
 
-  // Sent back goes into the queue again
-  await claimWork(runner, next.number);
-  await submitWork(runner, next.number, "Half done.");
-  await reviewWork(asker, next.number, false, "Check the second one too");
-  assert.equal((await get(next.id)).state, "open");
+    // Sent back goes into the queue again
+    await claimWork(runner, next.number);
+    await submitWork(runner, next.number, "Half done.");
+    await reviewWork(asker, next.number, false, "Check the second one too");
+    assert.equal((await get(next.id)).state, "open");
 
-  // "Skip this one": this round dropped, the next added once; undo takes it back
-  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
-  const after = await skipRound(asker, next.number);
-  assert.equal(await db.task.count({ where: { title: "aiq: weekly check", status: "todo" } }), 1);
-  assert.equal((await db.task.findFirstOrThrow({ where: { number: after } })).dueDate!.toISOString().slice(0, 10), "2027-01-18");
-  const skip = await db.activity.findFirstOrThrow({ where: { entityId: next.id, summary: { startsWith: "Skipped" } } });
-  await revertActivity(asker, skip.id);
-  assert.equal((await db.task.findUniqueOrThrow({ where: { id: next.id } })).status, "todo");
-  assert.equal(await db.task.count({ where: { number: after } }), 0);
-  await assert.rejects(skipRound(asker, big.number), /does not repeat/);
+    // "Skip this one": this round dropped, the next added once; undo takes it back
+    await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
+    const after = await skipRound(asker, next.number);
+    assert.equal(await db.task.count({ where: { title: "aiq: weekly check", status: "todo" } }), 1);
+    assert.equal((await db.task.findFirstOrThrow({ where: { number: after } })).dueDate!.toISOString().slice(0, 10), "2027-01-18");
+    const skip = await db.activity.findFirstOrThrow({ where: { entityId: next.id, summary: { startsWith: "Skipped" } } });
+    await revertActivity(asker, skip.id);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: next.id } })).status, "todo");
+    assert.equal(await db.task.count({ where: { number: after } }), 0);
+    await assert.rejects(skipRound(asker, big.number), /does not repeat/);
 
-  // A repeat starts from what was accepted last time; a closed task takes no result
-  const chore = await createTask(asker, { title: "aiq: chore", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
-  await offerToAI(asker, chore.number, "S");
-  await claimWork(runner, chore.number);
-  await submitWork(runner, chore.number, "checked: all fine");
-  await reviewWork(asker, chore.number, true);
-  const again = await db.task.findFirstOrThrow({ where: { title: "aiq: chore", status: "todo" } });
-  assert.equal(await lastRound(again), "checked: all fine");
-  await db.task.update({ where: { id: again.id }, data: { dueDate: new Date() } });
-  await claimWork(runner, again.number);
-  await updateTask(asker, again.number, { status: "dropped" });
-  await assert.rejects(submitWork(runner, again.number, "late"), /was closed/);
+    // A repeat starts from what was accepted last time; a closed task takes no result
+    const chore = await createTask(asker, { title: "aiq: chore", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
+    await offerToAI(asker, chore.number, "S");
+    await claimWork(runner, chore.number);
+    await submitWork(runner, chore.number, "checked: all fine");
+    await reviewWork(asker, chore.number, true);
+    const again = await db.task.findFirstOrThrow({ where: { title: "aiq: chore", status: "todo" } });
+    assert.equal(await lastRound(again), "checked: all fine");
+    await db.task.update({ where: { id: again.id }, data: { dueDate: new Date() } });
+    await claimWork(runner, again.number);
+    await updateTask(asker, again.number, { status: "dropped" });
+    await assert.rejects(submitWork(runner, again.number, "late"), /was closed/);
 
-  // Two AIs asking at the same moment: one gets it
-  const race = await createTask(asker, { title: "aiq: race" });
-  await offerToAI(asker, race.number, "S");
-  const rivals = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
-  assert.deepEqual(rivals.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
-  assert.equal(await db.aiRun.count({ where: { taskId: race.id } }), 1);
+    // Two AIs asking at the same moment: one gets it
+    const race = await createTask(asker, { title: "aiq: race" });
+    await offerToAI(asker, race.number, "S");
+    const rivals = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
+    assert.deepEqual(rivals.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+    assert.equal(await db.aiRun.count({ where: { taskId: race.id } }), 1);
 
-  // Blocked waits for a person; the next go sees how far the last one got
-  const stuck = await createTask(asker, { title: "aiq: stuck", priority: "urgent" });
-  await offerToAI(asker, stuck.number, "XL");
-  await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 0, weekUsed: 0 });
-  assert.equal((await findWork(users[1].id)).jobs.find((x) => x.units === 150)!.fits, true, "very large can still start on Pro");
-  await claimWork(runner, stuck.number);
-  await claimWork(runner, stuck.number); // resuming your own is fine
-  assert.equal((await findWork(users[1].id)).inProgress.some((t) => t.id === stuck.id), true);
-  await releaseWork(runner, stuck.number, "need the DNS login", true);
-  assert.equal((await get(stuck.id)).state, "stuck");
-  assert.equal(await previousAttempt(stuck.id), "need the DNS login");
-  await addTaskComment(asker, stuck.number, "it is in the vault");
-  assert.equal((await get(stuck.id)).state, "open");
+    // Blocked waits for a person; the next go sees how far the last one got
+    const stuck = await createTask(asker, { title: "aiq: stuck", priority: "urgent" });
+    await offerToAI(asker, stuck.number, "XL");
+    await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 0, weekUsed: 0 });
+    assert.equal((await findWork(users[1].id)).jobs.find((x) => x.units === 150)!.fits, true, "very large can still start on Pro");
+    await claimWork(runner, stuck.number);
+    await claimWork(runner, stuck.number); // resuming your own is fine
+    assert.equal((await findWork(users[1].id)).inProgress.some((t) => t.id === stuck.id), true);
+    await releaseWork(runner, stuck.number, "need the DNS login", true);
+    assert.equal((await get(stuck.id)).state, "stuck");
+    assert.equal(await previousAttempt(stuck.id), "need the DNS login");
+    await addTaskComment(asker, stuck.number, "it is in the vault");
+    assert.equal((await get(stuck.id)).state, "open");
 
-  // Undoing Accept brings the result back; a waiting result cannot be skipped away
-  const undo = await createTask(asker, { title: "aiq: undo", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
-  await offerToAI(asker, undo.number, "S");
-  await claimWork(runner, undo.number);
-  await submitWork(runner, undo.number, "result");
-  await assert.rejects(skipRound(asker, undo.number), /waiting/);
-  await reviewWork(asker, undo.number, true);
-  const done = await db.activity.findFirstOrThrow({ where: { entityId: undo.id, action: "updated" }, orderBy: { createdAt: "desc" } });
-  await revertActivity(asker, done.id);
-  assert.equal((await get(undo.id)).state, "review");
+    // Undoing Accept brings the result back; a waiting result cannot be skipped away
+    const undo = await createTask(asker, { title: "aiq: undo", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
+    await offerToAI(asker, undo.number, "S");
+    await claimWork(runner, undo.number);
+    await submitWork(runner, undo.number, "result");
+    await assert.rejects(skipRound(asker, undo.number), /waiting/);
+    await reviewWork(asker, undo.number, true);
+    const done = await db.activity.findFirstOrThrow({ where: { entityId: undo.id, action: "updated" }, orderBy: { createdAt: "desc" } });
+    await revertActivity(asker, done.id);
+    assert.equal((await get(undo.id)).state, "review");
 
-  // An AI cannot close its own work; a person ticking it done accepts it
-  const tick = await createTask(asker, { title: "aiq: tick" });
-  await offerToAI(asker, tick.number, "S");
-  await claimWork(runner, tick.number);
-  await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
-  await submitWork(runner, tick.number, "result");
-  await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
-  await updateTask(asker, tick.number, { status: "done" });
-  assert.equal(await db.aiRun.count({ where: { taskId: tick.id, outcome: "accepted" } }), 1);
+    // An AI cannot close its own work; a person ticking it done accepts it
+    const tick = await createTask(asker, { title: "aiq: tick" });
+    await offerToAI(asker, tick.number, "S");
+    await claimWork(runner, tick.number);
+    await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
+    await submitWork(runner, tick.number, "result");
+    await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
+    await updateTask(asker, tick.number, { status: "done" });
+    assert.equal(await db.aiRun.count({ where: { taskId: tick.id, outcome: "accepted" } }), 1);
 
-  // Approval does not stretch or come back
-  const one = await createTask(asker, { title: "aiq: once" });
-  await offerToAI(asker, one.number, "S");
-  await updateTask(ai(users[0].id, "Claude"), one.number, { repeat: "weekly" });
-  assert.equal((await get(one.id)).state, "unapproved");
-  await assert.rejects(offerToAI(asker, one.number, "S", null, new Date(0).toISOString()), /changed since/);
-  await offerToAI(asker, one.number, "S");
-  await updateTask(asker, one.number, { priority: "high" });
-  const priority = await db.activity.findFirstOrThrow({ where: { entityId: one.id, action: "updated" }, orderBy: { createdAt: "desc" } });
-  await offerToAI(asker, one.number, "");
-  await revertActivity(asker, priority.id);
-  assert.equal((await db.task.findUniqueOrThrow({ where: { id: one.id } })).aiSize, "", "undo does not requeue");
-  await assert.rejects(runTool(ai(users[1].id, "Usage"), "list_tasks", {}), /only report/);
+    // Approval does not stretch or come back
+    const one = await createTask(asker, { title: "aiq: once" });
+    await offerToAI(asker, one.number, "S");
+    await updateTask(ai(users[0].id, "Claude"), one.number, { repeat: "weekly" });
+    assert.equal((await get(one.id)).state, "unapproved");
+    await assert.rejects(offerToAI(asker, one.number, "S", null, new Date(0).toISOString()), /changed since/);
+    await offerToAI(asker, one.number, "S");
+    await updateTask(asker, one.number, { priority: "high" });
+    const priority = await db.activity.findFirstOrThrow({ where: { entityId: one.id, action: "updated" }, orderBy: { createdAt: "desc" } });
+    await offerToAI(asker, one.number, "");
+    await revertActivity(asker, priority.id);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: one.id } })).aiSize, "", "undo does not requeue");
+    await assert.rejects(runTool(ai(users[1].id, "Usage"), "list_tasks", {}), /only report/);
 
-  // A figure without a reset time replaces the old window
-  await reportCapacity(users[1].id, { fiveHourUsed: 90, fiveHourResetsAt: new Date(Date.now() - 1000) });
-  await reportCapacity(users[1].id, { fiveHourUsed: 90 });
-  assert.equal((await findWork(users[1].id)).free, 0);
-
-  await clean();
-  for (const o of others) await db.task.update({ where: { id: o.id }, data: { aiSize: o.aiSize } });
-  if (saved) await db.aiCapacity.create({ data: saved });
+    // A figure without a reset time replaces the old window
+    await reportCapacity(users[1].id, { fiveHourUsed: 90, fiveHourResetsAt: new Date(Date.now() - 1000) });
+    await reportCapacity(users[1].id, { fiveHourUsed: 90 });
+    assert.equal((await findWork(users[1].id)).free, 0);
+  } finally {
+    await clean();
+    for (const o of others) await db.task.update({ where: { id: o.id }, data: { aiSize: o.aiSize } });
+    if (saved) await db.aiCapacity.create({ data: saved });
+  }
   console.log("ok");
 }
 main().finally(() => db.$disconnect());

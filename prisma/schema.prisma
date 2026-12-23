@@ -140,6 +140,8 @@ model Task {
   dueDate     DateTime?
   // "" | weekly | monthly | quarterly | yearly: finishing the task adds the next one.
   repeat      String    @default("")
+  // The next round this one added, so it is never added twice.
+  nextId      String?
   tags        String[]
   meetingId   String?
   goalId      String?

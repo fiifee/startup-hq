@@ -141,6 +141,12 @@ async function main() {
   for (const status of ["done", "todo", "done"]) await updateTask(person, vat.number, { status });
   const rounds = await db.task.findMany({ where: { title: "guard: VAT return" }, orderBy: { number: "asc" } });
   assert.deepEqual(rounds.map((t) => [t.status, t.dueDate!.toISOString().slice(0, 10)]), [["done", "2027-01-20"], ["todo", "2027-02-20"]]);
+  // Undoing "done" takes the added round back; a second person's chore of the same name keeps its own.
+  await revertActivity(person, (await last(vat.id)).id);
+  assert.equal(await db.task.count({ where: { title: "guard: VAT return" } }), 1);
+  const twin = await createTask(person, { title: "guard: VAT return", dueDate: new Date("2027-01-20"), repeat: "monthly" });
+  for (const t of [vat, twin]) await updateTask(person, t.number, { status: "done" });
+  assert.equal(await db.task.count({ where: { title: "guard: VAT return", status: "todo" } }), 2);
   await db.task.deleteMany({ where: { title: "guard: VAT return" } });
 
   // Goals: behind means tasks done trail the time gone by more than a quarter.
@@ -156,6 +162,8 @@ async function main() {
   assert.deepEqual(readTask("Saada arve enne reedet", "2026-12-23"), { title: "Saada arve enne reedet" });
   assert.deepEqual(readTask("Send the deck by Friday.", "2026-12-23"), { title: "Send the deck", due: "2026-12-25" });
   assert.deepEqual(readTask("Book flights for the 15.10 conference", "2026-12-23"), { title: "Book flights for the 15.10 conference" });
+  assert.deepEqual(readTask("Raise the price by 1.5", "2026-12-23"), { title: "Raise the price by 1.5" });
+  assert.deepEqual(readTask("Send invoice by 20.01, every month", "2026-12-23"), { title: "Send invoice", due: "2027-01-20", repeat: "monthly" });
   assert.deepEqual(readTask("Stand by the booth", "2026-12-23"), { title: "Stand by the booth" });
 
   // Leave the database as it was found.

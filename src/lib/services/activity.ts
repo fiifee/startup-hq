@@ -1,3 +1,4 @@
+import { takeBackNext } from "./tasks";
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -72,12 +73,16 @@ export async function revertActivity(actor: Actor, activityId: string) {
       if (a.action === "created") {
         await tx.task.update({ where: { id: a.entityId }, data: { status: "dropped" } });
       } else {
-        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, ...fields } = before as Record<string, unknown>;
-        void _id; void _n; void _c; void _u;
+        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, ...fields } = before as Record<string, unknown>;
+        void _id; void _n; void _c; void _u; void _x;
+        const now = await tx.task.findUnique({ where: { id: a.entityId } });
+        // Undoing "done" also takes back the round it added.
+        const clear = now?.status === "done" && fields.status !== "done" && (await takeBackNext(tx, now.nextId));
         await tx.task.update({
           where: { id: a.entityId },
           data: {
             ...fields,
+            ...(clear ? { nextId: null } : {}),
             dueDate: fields.dueDate ? new Date(fields.dueDate as string) : null,
             completedAt: fields.completedAt ? new Date(fields.completedAt as string) : null,
           } as Prisma.TaskUncheckedUpdateInput,

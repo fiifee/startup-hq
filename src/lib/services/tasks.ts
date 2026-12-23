@@ -176,15 +176,18 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
       task = await tx.task.update({ where: { id: current.id }, data, include });
       await logActivity(tx, actor, "task", task.id, "updated", describeTaskChange(current, task), before);
       if (data.status === "done" && task.repeat) await addNext(tx, actor, task);
+      // Reopened: the round it added goes again, unless someone has already worked on it.
+      else if (data.status && current.status === "done" && (await takeBackNext(tx, task.nextId))) await tx.task.update({ where: { id: task.id }, data: { nextId: null } });
     }
     return { task, suggestionId };
   });
 }
 
-/** The next round of a repeating chore. Finishing the same round again adds nothing. */
+/** The next round of a repeating chore. */
 async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
+  // `done` was read back from the update, which holds the row: two people finishing at once add one round.
+  if (done.nextId && (await tx.task.findUnique({ where: { id: done.nextId } }))) return;
   const dueDate = nextDue(done.dueDate ?? new Date(new Date().toISOString().slice(0, 10)), done.repeat);
-  if (await tx.task.findFirst({ where: { title: done.title, repeat: done.repeat, dueDate } })) return;
   const next = await tx.task.create({
     data: {
       title: done.title,
@@ -202,7 +205,19 @@ async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
       textAgent: done.textAgent,
     },
   });
+  await tx.task.update({ where: { id: done.id }, data: { nextId: next.id } });
   await logActivity(tx, actor, "task", next.id, "created", `Created T-${next.number} "${next.title}" (repeats ${next.repeat})`);
+}
+
+/** Remove a next round nobody has touched. True when it is gone. */
+export async function takeBackNext(tx: Prisma.TransactionClient, nextId: string | null) {
+  if (!nextId) return false;
+  const next = await tx.task.findUnique({ where: { id: nextId }, include: { _count: { select: { comments: true } } } });
+  if (!next) return true;
+  if (next.status !== "todo" || next._count.comments || (await tx.activity.count({ where: { entityId: nextId, action: { not: "created" } } }))) return false;
+  await tx.activity.deleteMany({ where: { entityId: nextId } });
+  await tx.task.delete({ where: { id: nextId } });
+  return true;
 }
 
 function describeTaskChange(a: { number: number; status: string; title: string; assigneeId: string | null; dueDate: Date | null; priority: string; goalId: string | null }, b: typeof a) {

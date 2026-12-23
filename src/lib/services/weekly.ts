@@ -39,7 +39,8 @@ export async function weeklyFacts(end = new Date()) {
     `## Meetings (${meetings.length})`,
     ...(meetings.length ? meetings.map((m) => `- ${fmt(m.date)} ${m.title}`) : ["- No meetings."]),
     ...(talks.length
-      ? [`## Contacts (${talks.length})`, ...talks.map((n) => `- C-${n.contact.number} ${n.contact.name}: ${n.body.split("\n")[0].slice(0, 160)}`)]
+      ? // Refs and counts only: this note is kept, and a deleted contact must not live on in it.
+        [`## Contacts (${talks.length})`, ...[...new Set(talks.map((n) => n.contact.number))].map((num) => `- C-${num}: ${talks.filter((n) => n.contact.number === num).length} noted`)]
       : []),
     `## Activity`,
     `- ${created.length} tasks created, ${activity.length} changes in total, ${aiChanges} of them by AI.`,

@@ -13,9 +13,10 @@ export function readTask(text: string, today: string): { title: string; due?: st
   let repeat: string | undefined;
   for (let i = 0; i < 2; i++) {
     const r = title.match(/^(.*\S)[\s,]+(?:every|iga) (week|month|quarter|year|nädal|kuu|kvartal|aasta)\.?$/i);
-    if (r && !repeat) [title, repeat] = [r[1], EVERY[r[2].toLowerCase()]];
-    const d = title.match(/^(.*\S)[\s,]+(?:by|due|before|latest|enne|hiljemalt|tähtaeg) (\S.{0,30}?)\.?$/i);
-    if (d && !due) {
+    if (r && !repeat) [title, repeat] = [r[1].replace(/,+$/, ""), EVERY[r[2].toLowerCase()]];
+    const d = title.match(/^(.*\S)[\s,]+(?:by|due|before|enne|hiljemalt|tähtaeg) (\S.{0,30}?)\.?$/i);
+    // "by 1.5" or "by 1/2" is an amount more often than a date.
+    if (d && !due && !/^\d{1,2}[./]\d$/.test(d[2])) {
       const found = parseDeadline(`by ${d[2]}`, today);
       if (found?.phrase.toLowerCase() === `by ${d[2]}`.toLowerCase()) [title, due] = [d[1], found.date];
     }

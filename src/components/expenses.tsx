@@ -65,7 +65,7 @@ export function Runway({ cash, stale, burn, months }: { cash: { amount: number; 
         }}
         className="flex items-center gap-2 text-ink-2"
       >
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 whitespace-nowrap">
           Cash in the bank €
           <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" className={`${inputCls} w-32 h-8`} />
         </label>

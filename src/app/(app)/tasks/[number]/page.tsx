@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { GiveToAI } from "@/components/ai-work";
+import { Markdown } from "@/components/markdown";
+import { GiveToAI, ReviewButtons } from "@/components/ai-work";
 import { notFound } from "next/navigation";
 import { ActivityFeed } from "@/components/activity";
 import { Byline } from "@/components/people";
 import { SuggestionCard } from "@/components/suggestions";
 import { AskButton, AskThread } from "@/components/asks";
 import { CommentBox, CommentItem, DriveLinks, TaskEditor } from "@/components/task-editor";
-import { cardCls, formatDate, h2Cls } from "@/components/ui";
+import { cardCls, formatDate, h2Cls, relative } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recentActivity } from "@/lib/services/activity";
@@ -42,6 +43,8 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
     }),
   ]);
 
+  const aiRun = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-2 text-sm text-ink-2 flex-wrap">
@@ -74,7 +77,21 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
       <section className={`${cardCls} p-4 md:p-5`}>
         <TaskEditor task={task} founders={founders} goals={goals} />
         {task.status !== "done" && task.status !== "dropped" && (
-          <div className="mt-4 pt-4 border-t border-line">
+          <div className="mt-4 pt-4 border-t border-line space-y-3">
+            {aiRun?.outcome === "" && (
+              <p className="text-sm text-ink-2 flex items-center gap-2 flex-wrap">
+                <Byline founders={founders} byId={aiRun.userId} agent={aiRun.agent} size="xs" /> is working on this, started {relative(aiRun.startedAt)}
+              </p>
+            )}
+            {aiRun?.outcome === "submitted" && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium flex items-center gap-2 flex-wrap">
+                  Result to check <Byline founders={founders} byId={aiRun.userId} agent={aiRun.agent} size="xs" />
+                </p>
+                <Markdown className="text-sm">{aiRun.result}</Markdown>
+                <ReviewButtons taskRef={String(task.number)} />
+              </div>
+            )}
             <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} seen={task.updatedAt.toISOString()} founders={founders} />
           </div>
         )}

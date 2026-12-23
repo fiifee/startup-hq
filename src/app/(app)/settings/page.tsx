@@ -100,7 +100,7 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
         <SummaryFormat sections={format} />
       </Section>
 
-      <Section id="calendar" title="Calendar" intro="Confirmed events and your task deadlines in your own calendar. Treat the address like a password: anyone who has it can read them.">
+      <Section id="calendar" title="Calendar" intro="Confirmed events, your task deadlines and follow-ups in your own calendar. Treat the address like a password: anyone who has it can read them.">
         <CalendarFeed url={calendarUrl} />
       </Section>
 

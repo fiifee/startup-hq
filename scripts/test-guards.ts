@@ -2,6 +2,7 @@
  * The rules that keep AI and undo from losing a person's work, against a seeded local database:
  *   DATABASE_URL=…localhost…/hq npm run test:guards
  */
+import { readTask } from "@/lib/quick-task";
 import { goalPace } from "@/lib/goal-pace";
 import { nextDue } from "@/lib/time";
 import assert from "node:assert/strict";
@@ -149,6 +150,13 @@ async function main() {
   assert.equal(goalPace(goal(2, "2026-12-31"), at), null);
   assert.equal(goalPace(goal(2, "2026-06-30"), at), "overdue");
   assert.equal(goalPace(goal(0, "2026-07-01"), at), "behind", "the target day itself is not overdue");
+
+  // Typed dates: only at the end, only after "by" and the like.
+  assert.deepEqual(readTask("VAT return every month by 20.01", "2026-12-23"), { title: "VAT return", due: "2027-01-20", repeat: "monthly" });
+  assert.deepEqual(readTask("Saada arve enne reedet", "2026-12-23"), { title: "Saada arve enne reedet" });
+  assert.deepEqual(readTask("Send the deck by Friday.", "2026-12-23"), { title: "Send the deck", due: "2026-12-25" });
+  assert.deepEqual(readTask("Book flights for the 15.10 conference", "2026-12-23"), { title: "Book flights for the 15.10 conference" });
+  assert.deepEqual(readTask("Stand by the booth", "2026-12-23"), { title: "Stand by the booth" });
 
   // Leave the database as it was found.
   const mineOnly = { title: { startsWith: "guard:" } };

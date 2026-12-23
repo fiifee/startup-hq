@@ -93,6 +93,7 @@ flowchart LR
 - **Capture** (⌘K / Ctrl+K): one box that turns a line into a task, a pasted transcript into
   a meeting, or a forwarded email into an event with the right date, time zone and join link.
   Type part of a name or a ref like `T-12` to jump straight there.
+  End a task with "by Friday" or "every month" and the date and repeat are set.
 - **Since your last visit.** What teammates and AIs changed while you were away.
 - **Updates.** One click drafts the update for a mentor or investor from what got done,
   what was decided, what comes next and where you need help.

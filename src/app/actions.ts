@@ -4,6 +4,7 @@
  * Everything a user does by hand in the UI. Each action runs as that user
  * (no agent), through the same services the AI uses.
  */
+import { readTask } from "@/lib/quick-task";
 import { backUp } from "@/lib/services/backup";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -24,7 +25,7 @@ import { revertActivity } from "@/lib/services/activity";
 import { markBriefReviewed, refreshBriefWithKey } from "@/lib/services/brief";
 import { addEventNote, createEvent, editEventNote, setAttendance, updateEvent } from "@/lib/services/events";
 import { createGoal, updateGoal, type GoalPatch } from "@/lib/services/goals";
-import { isValidTz, parseWhen } from "@/lib/time";
+import { isValidTz, parseWhen, ymd } from "@/lib/time";
 import { addAgendaItem, removeAgendaItem, setAgendaItemDone } from "@/lib/services/agenda";
 import { recordDecision, updateDecision } from "@/lib/services/decisions";
 import { readCimit, setCimitItem, setCimitSheet } from "@/lib/services/cimit";
@@ -71,9 +72,12 @@ const dateOrNull = (s: string | null | undefined) => (s ? new Date(s) : null);
 // ---- Tasks
 
 export async function createTaskAction(input: { title: string; description?: string; assignee?: string | null; due?: string | null; priority?: string; status?: string; meetingId?: string | null; goal?: string | null; eventId?: string | null }) {
-  const { actor } = await me();
+  const { user, actor } = await me();
   return attempt(async () => {
-    const t = await createTask(actor, { ...input, dueDate: dateOrNull(input.due), assignee: input.assignee ?? null });
+    const read = readTask(input.title, ymd(new Date(), user.timezone));
+    // A date picked in the form wins, and then the title stays as typed.
+    const typed = input.due ? { title: input.title } : read;
+    const t = await createTask(actor, { ...input, title: typed.title, repeat: "repeat" in typed ? typed.repeat : undefined, dueDate: dateOrNull(input.due || read.due), assignee: input.assignee ?? null });
     return { number: t.number };
   });
 }
@@ -399,7 +403,8 @@ export async function captureAction(kind: "task" | "note" | "meeting", text: str
   const [first, ...rest] = body.split("\n");
   return attempt(async () => {
     if (kind === "task") {
-      const t = await createTask(actor, { title: first.slice(0, 300), description: rest.join("\n").trim(), assignee: user.id });
+      const { title, due, repeat } = readTask(first, ymd(new Date(), user.timezone));
+      const t = await createTask(actor, { title: title.slice(0, 300), description: rest.join("\n").trim(), assignee: user.id, dueDate: dateOrNull(due), repeat });
       return { href: `/tasks/${t.number}`, label: `T-${t.number}` };
     }
     if (kind === "note") {

@@ -10,6 +10,8 @@ import { cardCls, formatDate, h1Cls, h2Cls } from "@/components/ui";
 import { SinceLastVisit } from "@/components/since";
 import { ContactList } from "@/components/contact-list";
 import { dueContacts } from "@/lib/services/contacts";
+import { aiForMe, aiTasks } from "@/lib/services/ai-work";
+import { expiring } from "@/lib/ai-budget";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recentActivity } from "@/lib/services/activity";
@@ -29,7 +31,7 @@ import { daysAgo, feedItems } from "@/lib/view";
 export default async function Home() {
   const user = await requireUser();
   const brief = await briefNote();
-  const [founders, mine, proposed, suggestions, activity, agenda, lastMeeting, staleness, weekly, proposedEvents, comingUp, asksToMe, myAsks, followUps] = await Promise.all([
+  const [founders, mine, proposed, suggestions, activity, agenda, lastMeeting, staleness, weekly, proposedEvents, comingUp, asksToMe, myAsks, followUps, aiQueue, myCapacity] = await Promise.all([
     listFounders(),
     db.task.findMany({
       where: { assigneeId: user.id, status: { in: ["todo", "doing", "blocked"] } },
@@ -58,7 +60,13 @@ export default async function Home() {
     listAsks({ toId: user.id, status: ["open"] }),
     listAsks({ involving: user.id, since: daysAgo(14), status: ["open", "answered", "declined"], limit: 30 }),
     dueContacts(user.id, user.timezone),
+    aiTasks(),
+    db.aiCapacity.findUnique({ where: { userId: user.id } }),
   ]);
+  const aiMine = aiForMe(aiQueue, user.id);
+  // Capacity about to be lost, while there is work it could take.
+  const spare = expiring(myCapacity);
+  const aiOpen = aiQueue.filter((t) => t.state === "open" && (!t.aiForId || t.aiForId === user.id)).length;
   const away = await sinceLastVisit(user.id);
   const awayAt = formatWhen(away.since, false, user.timezone).main;
   // The server runs on UTC, so the hour is read in the viewer's own zone.
@@ -68,7 +76,7 @@ export default async function Home() {
   const pastAsks = myAsks
     .filter((a) => !(a.status === "open" && a.toId === user.id))
     .sort((a, b) => +(b.answeredAt ?? b.createdAt) - +(a.answeredAt ?? a.createdAt));
-  const needsYou = proposed.length + suggestions.length + proposedEvents.length + asksToMe.length + followUps.length;
+  const needsYou = proposed.length + suggestions.length + proposedEvents.length + asksToMe.length + followUps.length + aiMine.length;
 
   // The AI's Progress / Stuck / Needs a decision, without the fact lists below it (they start at the bold date range).
   const factsAt = weekly ? weekly.blocks.findIndex((b) => /^\*\*\d{2}\.\d{2}\.\d{2}/.test(b.content)) : -1;
@@ -102,6 +110,12 @@ export default async function Home() {
         </section>
       )}
 
+      {spare && aiOpen > 0 && (
+        <p className="text-sm text-warn">
+          {spare.unused}% of your AI week goes unused in {spare.hours} h, and {aiOpen} task{aiOpen === 1 ? " is" : "s are"} waiting. <Link href="/ai" className="underline">Put it to work</Link>
+        </p>
+      )}
+
       {needsYou > 0 && (
         <section className="space-y-3">
           <h2 className={h2Cls}>Needs you</h2>
@@ -110,6 +124,19 @@ export default async function Home() {
               <div>
                 <h3 className={`${groupHead} ${groupLabel}`}>Asked of you</h3>
                 <ul className="divide-y divide-line">{asksToMe.map((a) => <AskCard key={a.id} ask={a} founders={founders} />)}</ul>
+              </div>
+            )}
+            {aiMine.length > 0 && (
+              <div>
+                <h3 className={`${groupHead} ${groupLabel}`}>AI work to check</h3>
+                <ul className="divide-y divide-line">
+                  {aiMine.map((t) => (
+                    <li key={t.id} className="px-4 py-2.5 text-sm">
+                      <Link href="/ai" className="hover:underline"><span className="ref mr-1.5">T-{t.number}</span>{t.title}</Link>
+                      <span className="text-xs text-ink-3"> · {t.state === "review" ? "finished, check it" : "an AI suggests handing this over"}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {followUps.length > 0 && (

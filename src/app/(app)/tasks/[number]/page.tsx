@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GiveToAI } from "@/components/ai-work";
 import { notFound } from "next/navigation";
 import { ActivityFeed } from "@/components/activity";
 import { Byline } from "@/components/people";
@@ -72,6 +73,11 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
 
       <section className={`${cardCls} p-4 md:p-5`}>
         <TaskEditor task={task} founders={founders} goals={goals} />
+        {task.status !== "done" && task.status !== "dropped" && (
+          <div className="mt-4 pt-4 border-t border-line">
+            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} founders={founders} />
+          </div>
+        )}
       </section>
 
       <section className={`${cardCls} p-4 space-y-3`}>

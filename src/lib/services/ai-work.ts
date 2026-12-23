@@ -185,6 +185,9 @@ export async function reviewWork(actor: Actor, ref: string | number, accept: boo
 /** Whose job it is to check a result: the owner of the task, else whoever added it. */
 export const reviewer = (t: { assigneeId: string | null; createdById: string | null }) => t.assigneeId ?? t.createdById;
 
+/** What in the queue waits on this person: results to check, and hand-overs an AI suggested on their tasks. */
+export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => (t.state === "review" || t.state === "unapproved") && reviewer(t) === userId);
+
 /** Upkeep any AI can do with its own tools when the queue is empty. Nothing here needs approval: it only drafts or summarises. */
 export async function upkeep() {
   const [meetings, brief] = await Promise.all([

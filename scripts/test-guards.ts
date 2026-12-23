@@ -102,12 +102,18 @@ async function main() {
 
   // An update draft covers what was done since the previous one, and carries no task numbers.
   const shipped = await createTask(person, { title: "guard: shipped", status: "done" });
+  // Real update drafts are put aside meanwhile: a recent one would be reopened.
+  const others = (await db.note.findMany({ where: { kind: "update", archivedAt: null } })).map((n) => n.id);
+  await db.note.updateMany({ where: { id: { in: others } }, data: { archivedAt: new Date() } });
+  await db.task.deleteMany({ where: { title: "guard: shipped", id: { not: shipped.id } } });
   const draft = await draftUpdate(person, "Europe/Tallinn");
+  assert.equal((await draftUpdate(person, "Europe/Tallinn")).id, draft.id, "a fresh draft is reopened, not doubled");
   const body = (await db.block.findMany({ where: { noteId: draft.id } })).map((b) => b.content).join("\n");
   assert.match(body, /guard: shipped/);
   assert.doesNotMatch(body, /\bT-\d/);
   assert.doesNotMatch(await updateFacts(), /guard: shipped/, "the next one starts after this one");
   await db.note.delete({ where: { id: draft.id } });
+  await db.note.updateMany({ where: { id: { in: others } }, data: { archivedAt: null } });
   await db.task.delete({ where: { id: shipped.id } });
 
   // Contacts: no double entries, a due follow-up reaches its owner, and AI cannot rewrite a person's words.
@@ -115,11 +121,15 @@ async function main() {
   const { contact } = await createContact(person, { name: "guard: Kati", organisation: "Clinic", about: "typed by me" });
   assert.equal((await createContact(claude, { name: "GUARD: kati", organisation: "clinic" })).duplicate, true);
   await assert.rejects(updateContact(claude, contact.number, { about: "rewritten" }), /A person wrote/);
+  // Filling a blank does not hand the AI the rest of what a person typed.
+  await updateContact(claude, contact.number, { reach: "kati@example.com" });
+  await assert.rejects(updateContact(claude, contact.number, { name: "guard: Someone" }), /A person wrote/);
   await logContact(claude, contact.number, "Called", { nextStep: "send quote", nextDate: new Date("2020-01-01") });
   assert.ok((await dueContacts(me)).some((c) => c.id === contact.id));
   await revertActivity(person, (await last(contact.id)).id);
   assert.equal((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).nextDate, null);
   await deleteContact(person, contact.number);
+  assert.ok((await db.activity.findMany({ where: { entityId: contact.id } })).every((a) => !a.summary.includes("Kati") && a.before === null));
 
   // A repeating chore: finishing it adds the next one, once.
   assert.equal(nextDue(new Date("2027-01-31"), "monthly").toISOString().slice(0, 10), "2027-02-28");

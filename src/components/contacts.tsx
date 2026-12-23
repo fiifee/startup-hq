@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { createContactAction, deleteContactAction, logContactAction, updateContactAction } from "@/app/actions";
 import { shortName } from "@/lib/names";
 import { DateInput } from "./date-input";
@@ -25,8 +26,8 @@ export function NewContact() {
         e.preventDefault();
         run(() => createContactAction(f), undefined, (r) => {
           const d = (r as { data?: { number: number; duplicate: boolean } }).data!;
-          setF(empty);
-          if (d.duplicate) router.push(`/contacts/${d.number}`);
+          if (d.duplicate) toast.error(`Already there as C-${d.number}. Nothing was changed.`, { action: { label: "Open", onClick: () => router.push(`/contacts/${d.number}`) } });
+          else setF(empty);
         });
       }}
       className="p-3 space-y-2"

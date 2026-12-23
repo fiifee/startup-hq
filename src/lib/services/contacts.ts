@@ -1,5 +1,5 @@
 /** People outside the team, with what we owe each of them next. */
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { todayStart } from "../time";
@@ -91,13 +91,13 @@ export async function updateContact(actor: Actor, ref: string | number, patch: C
     Object.entries(next).filter(([k, v]) => String((current as Record<string, unknown>)[k] ?? "") !== String(v ?? "")),
   );
   if (!Object.keys(changed).length) return current;
-  const wording = ["name", "organisation", "about"].filter((k) => k in changed);
+  const wording = ["name", "organisation", "about", "reach"].filter((k) => k in changed);
   // Filling a blank is fine; replacing what a person wrote is not.
   if (isAI(actor) && !current.textAgent && wording.some((k) => (current as Record<string, unknown>)[k])) {
     throw new Error(`A person wrote the ${wording.join(" and ")} of C-${current.number}. Add what you learned with log_contact instead.`);
   }
   return db.$transaction(async (tx) => {
-    const c = await tx.contact.update({ where: { id: current.id }, data: { ...changed, ...(wording.length ? by(actor, "text") : {}) } });
+    const c = await tx.contact.update({ where: { id: current.id }, data: { ...changed, ...(wording.length && (!isAI(actor) || current.textAgent) ? by(actor, "text") : {}) } });
     await logActivity(tx, actor, "contact", c.id, "updated", `Updated contact C-${c.number} "${c.name}"`, current);
     return c;
   });
@@ -120,6 +120,8 @@ export async function deleteContact(actor: Actor, ref: string | number) {
   const c = await findContact(ref);
   await db.$transaction(async (tx) => {
     await tx.contact.delete({ where: { id: c.id } });
-    await logActivity(tx, actor, "contact", c.id, "deleted", `Deleted contact C-${c.number} "${c.name}"`);
+    // They asked to be gone, or we are done with them: the history keeps no name, address or notes.
+    await tx.activity.updateMany({ where: { entityType: "contact", entityId: c.id }, data: { summary: `Contact C-${c.number}`, before: Prisma.DbNull } });
+    await logActivity(tx, actor, "contact", c.id, "deleted", `Deleted contact C-${c.number}`);
   });
 }

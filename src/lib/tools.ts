@@ -744,10 +744,10 @@ export const TOOLS: ToolDef[] = [
   def({
     name: "create_note",
     title: "Create note",
-    description: "Create a note from markdown. Blank lines separate blocks.",
-    input: { title: z.string().min(1), content: z.string().optional().describe(READABLE) },
+    description: 'Create a note from markdown. Blank lines separate blocks. Use kind "update" for an update to a mentor or investor.',
+    input: { title: z.string().min(1), content: z.string().optional().describe(READABLE), kind: z.enum(["note", "update"]).optional() },
     run: async (actor, a) => {
-      const n = await createNote(actor, { title: a.title, content: a.content });
+      const n = await createNote(actor, { title: a.title, content: a.content, kind: a.kind });
       return { id: n.id, title: n.title };
     },
   }),

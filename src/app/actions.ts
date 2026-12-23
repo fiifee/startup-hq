@@ -640,7 +640,8 @@ export async function removeFounderAction(userId: string) {
   const owner = await requireOwner();
   return attempt(async () => {
     if (userId === owner.id) throw new Error("You cannot remove yourself");
-    await db.user.delete({ where: { id: userId } });
+    // Their follow-ups come to the owner, so someone still sees them.
+    await db.$transaction([db.contact.updateMany({ where: { ownerId: userId }, data: { ownerId: owner.id } }), db.user.delete({ where: { id: userId } })]);
   });
 }
 

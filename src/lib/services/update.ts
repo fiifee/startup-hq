@@ -54,7 +54,10 @@ export async function updateFacts(since?: Date, now = new Date(), tz = "Europe/T
   ].join("\n\n");
 }
 
+/** A draft from the last few days is opened again: a new one would cover almost nothing. */
 export async function draftUpdate(actor: Actor, tz: string, now = new Date()) {
+  const recent = await db.note.findFirst({ where: { kind: "update", archivedAt: null, createdAt: { gte: new Date(+now - 3 * DAY) } }, orderBy: { createdAt: "desc" } });
+  if (recent) return recent;
   const title = `Update ${formatDay(now, tz).replace(/^\w+ /, "")}`;
   return createNote(actor, { title, kind: "update", content: await updateFacts(undefined, now, tz) });
 }

@@ -243,12 +243,14 @@ export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => 
 /** What a task of each size would cost this person, and who has room for it now. */
 export async function handOverFacts(userId: string, founders: { id: string; name: string | null; email: string }[]) {
   const [rows, units] = await Promise.all([capacities(), unitsBySize()]);
-  const plan = planOf(rows.find((r) => r.userId === userId)?.plan);
+  const planFor = (id: string) => planOf(rows.find((r) => r.userId === id)?.plan);
   return Object.fromEntries(
     (Object.keys(units) as Size[]).map((s) => [
       s,
       {
-        cost: estimate(units[s], plan).text,
+        cost: estimate(units[s], planFor(userId)).text,
+        // Picking a person shows what it takes on their plan.
+        costFor: Object.fromEntries(founders.map((f) => [f.id, estimate(units[s], planFor(f.id)).text])),
         room: founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= toStart(units[s])).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
       },
     ]),

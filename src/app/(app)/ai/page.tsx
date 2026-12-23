@@ -125,7 +125,7 @@ export default async function AiPage() {
               <div className="flex-1 min-w-0">
                 <Link href={`/tasks/${t.number}`} className="block sm:truncate text-sm hover:underline"><span className="ref mr-1.5">T-{t.number}</span>{t.title}</Link>
                 <div className="text-xs text-ink-2 flex flex-wrap gap-x-2">
-                  <span>{estimate(units[t.aiSize as keyof typeof units], myPlan).text}</span>
+                  <span>{estimate(units[t.aiSize as keyof typeof units], t.aiForId ? planOf(rows.find((r) => r.userId === t.aiForId)?.plan) : myPlan).text}</span>
                   {t.aiForId && <span>for {firstName(who(t.aiForId)!)}&apos;s AI</span>}
                   {t.repeat && <span>{t.repeat}</span>}
                   {t.state === "running" && t.run && <span className="text-ok">{firstName(who(t.run.userId)!)}&apos;s {t.run.agent} is on it, started {relative(t.run.startedAt)}</span>}

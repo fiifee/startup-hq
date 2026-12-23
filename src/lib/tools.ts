@@ -972,7 +972,7 @@ export const TOOLS: ToolDef[] = [
   def({
     name: "get_agenda",
     title: "Next meeting agenda",
-    description: "What the next meeting should cover: added topics, overdue and blocked tasks, unconfirmed proposed tasks.",
+    description: "What the next meeting should cover: added topics, overdue, blocked and quiet tasks, slipping goals, late follow-ups, unconfirmed proposed tasks.",
     input: {},
     readOnly: true,
     run: async () => {
@@ -983,6 +983,9 @@ export const TOOLS: ToolDef[] = [
         overdue: g.overdue.map(taskOut),
         blocked: g.blocked.map(taskOut),
         awaitingConfirmation: g.proposed.map(taskOut),
+        quietForAWeek: g.quiet.map(taskOut),
+        goalsSlipping: g.slipping.map((goal) => ({ ref: `G-${goal.number}`, title: goal.title, pace: goal.pace })),
+        lateFollowUps: g.followUps.map((c) => ({ ref: `C-${c.number}`, name: c.name, nextStep: c.nextStep || null })),
         toDecide: g.toDecide.map((d) => ({ ref: `D-${d.number}`, question: d.title })),
         openSuggestions: g.openSuggestions,
         lastMeeting: g.lastMeeting,

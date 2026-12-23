@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { AgendaItems } from "@/components/agenda";
+import { ContactList } from "@/components/contact-list";
 import { DecisionRow } from "@/components/decisions";
 import { Byline } from "@/components/people";
 import { ConfirmAll, TaskList } from "@/components/tasks";
@@ -17,7 +18,7 @@ export const metadata = { title: "Meetings" };
 export default async function MeetingsPage() {
   const user = await requireUser();
   const [meetings, founders, g] = await Promise.all([listMeetings(200), listFounders(), getAgenda()]);
-  const extra = g.overdue.length + g.blocked.length + g.proposed.length;
+  const extra = g.overdue.length + g.blocked.length + g.proposed.length + g.slipping.length + g.quiet.length + g.followUps.length;
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between gap-3">
@@ -59,11 +60,29 @@ export default async function MeetingsPage() {
               {[
                 g.overdue.length && `${g.overdue.length} overdue`,
                 g.blocked.length && `${g.blocked.length} blocked`,
+                g.quiet.length && `${g.quiet.length} gone quiet`,
                 g.proposed.length && `${g.proposed.length} unconfirmed`,
+                g.slipping.length && `${g.slipping.length} goal${g.slipping.length === 1 ? "" : "s"} slipping`,
+                g.followUps.length && `${g.followUps.length} follow-up${g.followUps.length === 1 ? "" : "s"} late`,
               ].filter(Boolean).join(", ")}
             </summary>
             {g.overdue.length > 0 && (<><h3 className="px-4 pt-2 text-xs font-semibold text-danger">Overdue</h3><TaskList tasks={g.overdue} founders={founders} /></>)}
             {g.blocked.length > 0 && (<><h3 className="px-4 pt-2 text-xs font-semibold text-ink-2">Blocked</h3><TaskList tasks={g.blocked} founders={founders} /></>)}
+            {g.quiet.length > 0 && (<><h3 className="px-4 pt-2 text-xs font-semibold text-ink-2">Doing, but quiet for a week</h3><TaskList tasks={g.quiet} founders={founders} /></>)}
+            {g.slipping.length > 0 && (
+              <>
+                <h3 className="px-4 pt-2 text-xs font-semibold text-ink-2">Goals slipping</h3>
+                <ul className="px-4 py-2 text-sm space-y-1">
+                  {g.slipping.map((goal) => (
+                    <li key={goal.id}>
+                      <Link href={`/goals/${goal.number}`} className="hover:underline">{goal.title}</Link>
+                      <span className="text-ink-3"> · {goal.pace}, {goal.progress.done} of {goal.progress.total} tasks done</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {g.followUps.length > 0 && (<><h3 className="px-4 pt-2 text-xs font-semibold text-ink-2">Follow-ups late</h3><ContactList contacts={g.followUps} founders={founders} empty="" /></>)}
             {g.proposed.length > 0 && (
               <>
                 <div className="flex items-center justify-between px-4 pt-2">

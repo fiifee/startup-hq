@@ -1,5 +1,7 @@
 import { by, type Actor } from "../actor";
 import { db } from "../db";
+import { goalPace } from "../goal-pace";
+import { listGoals } from "./goals";
 import { todayStart } from "../time";
 import { logActivity } from "./activity";
 import { countOpenSuggestions } from "./suggestions";
@@ -27,7 +29,17 @@ export async function getAgenda() {
       orderBy: { startsAt: "asc" },
     }),
   ]);
-  return { items, overdue, blocked, proposed, openSuggestions: suggestions, lastMeeting, toDecide, upcoming };
+  const [goals, quiet, followUps] = await Promise.all([
+    listGoals(),
+    // Blocked and overdue work has its own list already.
+    db.task.findMany({ where: { status: "doing", updatedAt: { lt: new Date(now.getTime() - 7 * 86_400_000) }, OR: [{ dueDate: null }, { dueDate: { gte: today } }] }, include: { assignee: true }, orderBy: { updatedAt: "asc" } }),
+    db.contact.findMany({ where: { stage: { not: "parked" }, nextDate: { lt: today } }, orderBy: { nextDate: "asc" } }),
+  ]);
+  const slipping = goals.flatMap((goal) => {
+    const pace = goalPace(goal, now);
+    return pace ? [{ ...goal, pace }] : [];
+  });
+  return { items, overdue, blocked, proposed, openSuggestions: suggestions, lastMeeting, toDecide, upcoming, slipping, quiet, followUps };
 }
 
 export async function addAgendaItem(actor: Actor, text: string) {

@@ -91,6 +91,8 @@ export const HORIZON_META: Record<string, { label: string; hint: string }> = {
   later: { label: "Later", hint: "Ideas and bigger bets" },
 };
 
+export const CONTACT_KIND: Record<string, string> = { customer: "Customer", investor: "Investor", mentor: "Mentor", partner: "Partner", other: "Other" };
+export const CONTACT_STAGE: Record<string, string> = { lead: "Lead", talking: "Talking", active: "Working together", parked: "Parked" };
 export const KIND_LABEL: Record<string, string> = { event: "Event", deadline: "Deadline", opportunity: "Opportunity" };
 export const IMPORTANCE_META: Record<string, { label: string; cls: string }> = {
   mandatory: { label: "Mandatory", cls: "bg-danger-soft text-danger border-[#efcbc6] dark:border-[#55302b]" },

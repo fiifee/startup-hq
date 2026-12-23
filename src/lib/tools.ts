@@ -25,6 +25,7 @@ import { workspaceOverview } from "./services/overview";
 import { actorName, listFounders, userTz } from "./services/people";
 import { searchAll } from "./services/search";
 import { updateFacts } from "./services/update";
+import { CONTACT_KINDS, CONTACT_STAGES, createContact, getContactDetail, listContacts, logContact, updateContact } from "./services/contacts";
 import { listOpenSuggestions } from "./services/suggestions";
 import { addTaskComment, createTask, getTaskDetail, listTasks, updateTask } from "./services/tasks";
 import { addExpense, addSubscription, CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, updateExpense, updateSubscription } from "./services/expenses";
@@ -43,6 +44,15 @@ const date = z
   .regex(/^\d{4}-\d{2}-\d{2}/, "Use YYYY-MM-DD")
   .describe("Date as YYYY-MM-DD");
 const toDate = (s: unknown) => (typeof s === "string" && s ? new Date(s) : undefined);
+const contactRef = z.union([z.string(), z.number()]).describe('Contact like "C-3" or 3, or the id');
+
+function contactOut(c: { number: number; name: string; organisation: string; kind: string; stage: string; about: string; ownerId: string | null; nextStep: string; nextDate: Date | null }, name: (byId: string | null, agent: string | null) => string) {
+  return {
+    contact: `C-${c.number}`, name: c.name, organisation: c.organisation || null, kind: c.kind, stage: c.stage, about: c.about || null,
+    owner: c.ownerId ? name(c.ownerId, null) : null, nextStep: c.nextStep || null, nextDate: c.nextDate?.toISOString().slice(0, 10) ?? null,
+  };
+}
+
 const taskRef = z.union([z.string(), z.number()]).describe('Task number like "T-12" or 12, or the task id');
 
 /** "me" (or nothing) is the actor's own first name; anything else is passed through. */
@@ -236,6 +246,65 @@ export const TOOLS: ToolDef[] = [
       await addTaskComment(actor, a.task, a.body);
       return { ok: true };
     },
+  }),
+
+  // ---- Contacts
+  def({
+    name: "list_contacts",
+    title: "Contacts",
+    description: "People outside the team (clinics, investors, mentors, partners) with stage, owner and next step, soonest first.",
+    input: { kind: z.enum(CONTACT_KINDS).optional(), stage: z.enum(CONTACT_STAGES).optional(), search: z.string().optional(), limit: z.number().int().max(500).optional() },
+    readOnly: true,
+    run: async (_a, a) => {
+      const name = await namer();
+      return (await listContacts(a)).map((c) => contactOut(c, name));
+    },
+  }),
+  def({
+    name: "get_contact",
+    title: "Contact",
+    description: "One contact with the history of what happened with them.",
+    input: { contact: contactRef },
+    readOnly: true,
+    run: async (_a, a) => {
+      const c = await getContactDetail(a.contact);
+      const name = await namer();
+      return { ...contactOut(c, name), reach: c.reach, history: c.log.map((n) => ({ at: n.createdAt.toISOString().slice(0, 10), by: name(n.byId, n.agent), text: n.body })) };
+    },
+  }),
+  def({
+    name: "create_contact",
+    title: "Add contact",
+    description: "Add someone outside the team. Returns the existing contact if the name and organisation are already there.",
+    input: {
+      name: z.string(), organisation: z.string().optional(), kind: z.enum(CONTACT_KINDS).optional(), stage: z.enum(CONTACT_STAGES).optional(),
+      reach: z.string().optional().describe("Email, phone or link"), about: z.string().optional().describe(READABLE),
+      owner: z.string().optional().describe('A founder; defaults to the user. "me" works'),
+      next_step: z.string().optional(), next_date: date.optional(),
+    },
+    run: async (actor, a) => {
+      const r = await createContact(actor, { ...a, nextStep: a.next_step, nextDate: toDate(a.next_date) });
+      return { ...contactOut(r.contact, await namer()), alreadyExisted: r.duplicate };
+    },
+  }),
+  def({
+    name: "update_contact",
+    title: "Update contact",
+    description: "Change a contact's stage, owner, next step or details. An empty next_date clears the follow-up.",
+    input: {
+      contact: contactRef, name: z.string().optional(), organisation: z.string().optional(), kind: z.enum(CONTACT_KINDS).optional(), stage: z.enum(CONTACT_STAGES).optional(),
+      reach: z.string().optional(), about: z.string().optional(), owner: z.string().optional(), next_step: z.string().optional(), next_date: z.union([date, z.literal("")]).optional(),
+    },
+    run: async (actor, { contact, next_step, next_date, ...a }) =>
+      contactOut(await updateContact(actor, contact, { ...a, nextStep: next_step, ...(next_date === undefined ? {} : { nextDate: toDate(next_date) ?? null }) }), await namer()),
+  }),
+  def({
+    name: "log_contact",
+    title: "Note on a contact",
+    description: "Record what happened with a contact (a call, email or meeting), and the next step and date if one was agreed.",
+    input: { contact: contactRef, text: z.string().describe(READABLE), next_step: z.string().optional(), next_date: date.optional(), stage: z.enum(CONTACT_STAGES).optional() },
+    run: async (actor, a) =>
+      contactOut(await logContact(actor, a.contact, a.text, { nextStep: a.next_step, nextDate: toDate(a.next_date), stage: a.stage }), await namer()),
   }),
 
   // ---- Company brief

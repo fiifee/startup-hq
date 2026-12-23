@@ -18,11 +18,11 @@ function rehypeNumberCheckboxes() {
 }
 
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
-const REF = /\b([TDEG])-(\d+)\b|\n/g;
-const HREF: Record<string, string> = { T: "/tasks/", E: "/timeline/", G: "/goals/", D: "/decisions#D-" };
+const REF = /\b([TDEGC])-(\d+)\b|\n/g;
+const HREF: Record<string, string> = { T: "/tasks/", E: "/timeline/", G: "/goals/", C: "/contacts/", D: "/decisions#D-" };
 
 /**
- * T-12, D-3, E-4 and G-2 become links, and a single line break stays a line
+ * T-12, D-3, E-4, G-2 and C-5 become links, and a single line break stays a line
  * break (Markdown would join the lines). Code and existing links are left alone.
  * An image with a Drive link loads through the app, and a click opens it in Drive.
  */

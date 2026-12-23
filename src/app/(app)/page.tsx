@@ -8,6 +8,8 @@ import { ConfirmAll, QuickAddTask, TaskList } from "@/components/tasks";
 import { ConfirmAllEvents, EventLinks, ImportanceChip, ProposedEvent } from "@/components/timeline";
 import { cardCls, formatDate, h1Cls, h2Cls } from "@/components/ui";
 import { SinceLastVisit } from "@/components/since";
+import { ContactList } from "@/components/contact-list";
+import { dueContacts } from "@/lib/services/contacts";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recentActivity } from "@/lib/services/activity";
@@ -27,7 +29,7 @@ import { daysAgo, feedItems } from "@/lib/view";
 export default async function Home() {
   const user = await requireUser();
   const brief = await briefNote();
-  const [founders, mine, proposed, suggestions, activity, agenda, lastMeeting, staleness, weekly, proposedEvents, comingUp, asksToMe, myAsks] = await Promise.all([
+  const [founders, mine, proposed, suggestions, activity, agenda, lastMeeting, staleness, weekly, proposedEvents, comingUp, asksToMe, myAsks, followUps] = await Promise.all([
     listFounders(),
     db.task.findMany({
       where: { assigneeId: user.id, status: { in: ["todo", "doing", "blocked"] } },
@@ -55,6 +57,7 @@ export default async function Home() {
     }),
     listAsks({ toId: user.id, status: ["open"] }),
     listAsks({ involving: user.id, since: daysAgo(14), status: ["open", "answered", "declined"], limit: 30 }),
+    dueContacts(user.id, user.timezone),
   ]);
   const away = await sinceLastVisit(user.id);
   const awayAt = formatWhen(away.since, false, user.timezone).main;
@@ -65,7 +68,7 @@ export default async function Home() {
   const pastAsks = myAsks
     .filter((a) => !(a.status === "open" && a.toId === user.id))
     .sort((a, b) => +(b.answeredAt ?? b.createdAt) - +(a.answeredAt ?? a.createdAt));
-  const needsYou = proposed.length + suggestions.length + proposedEvents.length + asksToMe.length;
+  const needsYou = proposed.length + suggestions.length + proposedEvents.length + asksToMe.length + followUps.length;
 
   // The AI's Progress / Stuck / Needs a decision, without the fact lists below it (they start at the bold date range).
   const factsAt = weekly ? weekly.blocks.findIndex((b) => /^\*\*\d{2}\.\d{2}\.\d{2}/.test(b.content)) : -1;
@@ -107,6 +110,12 @@ export default async function Home() {
               <div>
                 <h3 className={`${groupHead} ${groupLabel}`}>Asked of you</h3>
                 <ul className="divide-y divide-line">{asksToMe.map((a) => <AskCard key={a.id} ask={a} founders={founders} />)}</ul>
+              </div>
+            )}
+            {followUps.length > 0 && (
+              <div>
+                <h3 className={`${groupHead} ${groupLabel}`}>Follow up</h3>
+                <ContactList contacts={followUps} founders={founders} empty="" />
               </div>
             )}
             {proposed.length > 0 && (

@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { safeNext } from "@/lib/google-flow";
 import { revertActivity } from "@/lib/services/activity";
 import { calendarFeed, calendarPath, calendarUser, resetCalendar } from "@/lib/services/calendar";
+import { createContact, deleteContact, dueContacts, logContact, updateContact } from "@/lib/services/contacts";
 import { createEvent, updateEvent } from "@/lib/services/events";
 import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
 import { createNote, updateNote } from "@/lib/services/notes";
@@ -107,6 +108,17 @@ async function main() {
   assert.doesNotMatch(await updateFacts(), /guard: shipped/, "the next one starts after this one");
   await db.note.delete({ where: { id: draft.id } });
   await db.task.delete({ where: { id: shipped.id } });
+
+  // Contacts: no double entries, a due follow-up reaches its owner, and AI cannot rewrite a person's words.
+  await db.contact.deleteMany({ where: { name: { startsWith: "guard:" } } });
+  const { contact } = await createContact(person, { name: "guard: Kati", organisation: "Clinic", about: "typed by me" });
+  assert.equal((await createContact(claude, { name: "GUARD: kati", organisation: "clinic" })).duplicate, true);
+  await assert.rejects(updateContact(claude, contact.number, { about: "rewritten" }), /A person wrote/);
+  await logContact(claude, contact.number, "Called", { nextStep: "send quote", nextDate: new Date("2020-01-01") });
+  assert.ok((await dueContacts(me)).some((c) => c.id === contact.id));
+  await revertActivity(person, (await last(contact.id)).id);
+  assert.equal((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).nextDate, null);
+  await deleteContact(person, contact.number);
 
   console.log("ok");
 }

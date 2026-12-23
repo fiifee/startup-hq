@@ -436,3 +436,42 @@ model Activity {
   @@index([createdAt])
   @@index([entityType, entityId])
 }
+
+/// Someone outside the team the startup is working on: a clinic, investor, mentor, partner.
+model Contact {
+  id           String        @id @default(cuid())
+  number       Int           @unique @default(autoincrement())
+  name         String
+  organisation String        @default("")
+  kind         String        @default("other") // customer | investor | mentor | partner | other
+  stage        String        @default("lead") // lead | talking | active | parked
+  reach        String        @default("") // email, phone or link
+  about        String        @default("")
+  ownerId      String?
+  /// What we owe them next, and by when: a due date puts them on the owner's Home.
+  nextStep     String        @default("")
+  nextDate     DateTime?
+  createdById  String?
+  createdAgent String?
+  // Who last wrote name/organisation/about. AI may not overwrite a person's wording.
+  textById     String?
+  textAgent    String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  log          ContactNote[]
+
+  @@index([nextDate])
+}
+
+/// One thing that happened with a contact: a call, an email, a meeting.
+model ContactNote {
+  id        String   @id @default(cuid())
+  contactId String
+  body      String
+  byId      String?
+  agent     String?
+  createdAt DateTime @default(now())
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+}

@@ -12,17 +12,29 @@ export default async function SearchPage(props: PageProps<"/search">) {
   const sp = await props.searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
   const [r, founders] = await Promise.all([searchAll(q, 20), listFounders()]);
-  const total = r.tasks.length + r.notes.length + r.meetings.length + r.decisions.length;
+  const total = r.tasks.length + r.notes.length + r.meetings.length + r.decisions.length + r.contacts.length;
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <form>
-        <input name="q" defaultValue={q} autoFocus placeholder="Search tasks, notes, transcripts, decisions" aria-label="Search" className="w-full h-11 px-4 rounded-md border border-line-strong bg-surface text-base focus:outline-none focus:border-accent" />
+        <input name="q" defaultValue={q} autoFocus placeholder="Search tasks, notes, transcripts, decisions, contacts" aria-label="Search" className="w-full h-11 px-4 rounded-md border border-line-strong bg-surface text-base focus:outline-none focus:border-accent" />
       </form>
       {q && <h1 className={h1Cls}>{total} result{total === 1 ? "" : "s"} for “{q}”</h1>}
       {r.tasks.length > 0 && (
         <section className={cardCls}>
           <h2 className={`${h2Cls} px-4 py-3 border-b border-line`}>Tasks</h2>
           <TaskList tasks={r.tasks} founders={founders} />
+        </section>
+      )}
+      {r.contacts.length > 0 && (
+        <section className={cardCls}>
+          <h2 className={`${h2Cls} px-4 py-3 border-b border-line`}>Contacts</h2>
+          <ul className="divide-y divide-line">
+            {r.contacts.map((c) => (
+              <li key={c.id} className="px-4 py-2.5 text-sm">
+                <Link href={`/contacts/${c.number}`} className="hover:underline"><span className="text-ink-3 mr-2">C-{c.number}</span>{c.name}{c.organisation && <span className="text-ink-2"> · {c.organisation}</span>}</Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {r.decisions.length > 0 && (

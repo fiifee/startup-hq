@@ -1,5 +1,5 @@
 /**
- * A read-only calendar feed per person: confirmed events and their own task deadlines, for
+ * A read-only calendar feed per person: confirmed events, their own task deadlines and follow-ups, for
  * Google Calendar, Apple or Outlook to subscribe to. Calendar apps cannot sign in, so the
  * address itself is the key: it is signed with APP_SECRET and can be reset.
  */
@@ -75,12 +75,13 @@ function vevent(e: Entry) {
 }
 
 export async function calendarFeed(userId: string, origin: string) {
-  const [events, tasks] = await Promise.all([
+  const [events, tasks, contacts] = await Promise.all([
     db.event.findMany({
       where: { status: "confirmed", startsAt: { gte: new Date(Date.now() - 60 * 86_400_000) }, attendance: { none: { userId, status: "no" } } },
       orderBy: { startsAt: "asc" },
     }),
     db.task.findMany({ where: { assigneeId: userId, status: { in: ["todo", "doing", "blocked"] }, dueDate: { not: null } } }),
+    db.contact.findMany({ where: { ownerId: userId, stage: { not: "parked" }, nextDate: { not: null } } }),
   ]);
   const entries: Entry[] = [
     ...events.map((e) => {
@@ -104,6 +105,14 @@ export async function calendarFeed(userId: string, origin: string) {
       allDay: true,
       url: `${origin}/tasks/${t.number}`,
       changed: t.updatedAt,
+    })),
+    ...contacts.map((c) => ({
+      uid: `contact-${c.id}`,
+      title: `Follow up: ${c.name}${c.nextStep ? `: ${c.nextStep}` : ""}`,
+      start: c.nextDate!,
+      allDay: true,
+      url: `${origin}/contacts/${c.number}`,
+      changed: c.updatedAt,
     })),
   ];
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Startup HQ//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Startup HQ", ...entries.flatMap(vevent), "END:VCALENDAR"];

@@ -46,6 +46,7 @@ export function isRevertible(a: { entityType: string; action: string; revertedAt
     (a.entityType === "block" && ["updated", "created", "deleted"].includes(a.action)) ||
     (a.entityType === "decision" && (a.action === "created" || a.action === "updated")) ||
     (a.entityType === "goal" && a.action === "updated") ||
+    (a.entityType === "contact" && a.action === "updated") ||
     (a.entityType === "event" && (a.action === "updated" || a.action === "created")) ||
     (a.entityType === "comment" && (a.action === "updated" || a.action === "deleted"))
   );
@@ -144,6 +145,13 @@ export async function revertActivity(actor: Actor, activityId: string) {
           },
         });
       }
+    } else if (a.entityType === "contact") {
+      const { id: _id, number: _n, createdAt: _c, updatedAt: _u, ...fields } = before;
+      void _id; void _n; void _c; void _u;
+      await tx.contact.update({
+        where: { id: a.entityId },
+        data: { ...fields, nextDate: fields.nextDate ? new Date(fields.nextDate as string) : null } as Prisma.ContactUncheckedUpdateInput,
+      });
     } else if (a.entityType === "goal") {
       await tx.goal.update({
         where: { id: a.entityId },

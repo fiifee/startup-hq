@@ -41,6 +41,7 @@ import { generateWeeklySummary } from "@/lib/services/weekly";
 import { isTheme } from "@/lib/themes";
 import { resetCalendar } from "@/lib/services/calendar";
 import { draftUpdate } from "@/lib/services/update";
+import { createContact, deleteContact, logContact, updateContact } from "@/lib/services/contacts";
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -292,6 +293,37 @@ export async function createNoteAction(formData: FormData) {
   const { actor } = await me();
   const note = await createNote(actor, { title: String(formData.get("title") ?? "") || "Untitled" });
   redirect(`/notes/${note.id}`);
+}
+
+type ContactForm = { name?: string; organisation?: string; kind?: string; stage?: string; reach?: string; about?: string; owner?: string; nextStep?: string; next?: string };
+const contactInput = ({ next, owner, ...rest }: ContactForm) => ({
+  ...rest,
+  ...(owner !== undefined ? { owner: owner || null } : {}),
+  ...(next !== undefined ? { nextDate: dateOrNull(next) } : {}),
+});
+
+export async function createContactAction(f: ContactForm) {
+  const { actor } = await me();
+  return attempt(async () => {
+    const r = await createContact(actor, contactInput({ ...f, next: f.next || undefined }));
+    return { number: r.contact.number, duplicate: r.duplicate };
+  });
+}
+
+export async function updateContactAction(ref: string, f: ContactForm) {
+  const { actor } = await me();
+  return attempt(() => updateContact(actor, ref, contactInput(f)).then(() => undefined));
+}
+
+export async function logContactAction(ref: string, f: { body: string; nextStep: string; next: string }) {
+  const { actor } = await me();
+  // Left empty, the next step and date stay as they were.
+  return attempt(() => logContact(actor, ref, f.body, { ...(f.nextStep.trim() ? { nextStep: f.nextStep } : {}), ...(f.next ? { nextDate: new Date(f.next) } : {}) }).then(() => undefined));
+}
+
+export async function deleteContactAction(ref: string) {
+  const { actor } = await me();
+  return attempt(() => deleteContact(actor, ref));
 }
 
 export async function draftUpdateAction() {

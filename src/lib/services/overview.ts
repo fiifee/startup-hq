@@ -1,4 +1,6 @@
 import type { Actor } from "../actor";
+import { goalPace } from "../goal-pace";
+import { listGoals } from "./goals";
 import { db } from "../db";
 import { driveStatus } from "../google";
 import { recentActivity } from "./activity";
@@ -28,7 +30,7 @@ export async function workspaceOverview(actor: Actor) {
     driveStatus(),
     briefForAI(),
   ]);
-  const [tz, events, asksToYou, yourAsks] = await Promise.all([
+  const [tz, events, asksToYou, yourAsks, goals, followUps] = await Promise.all([
     userTz(actor.userId),
     db.event.findMany({
       where: { status: { in: ["confirmed", "proposed"] }, startsAt: { gte: new Date(Date.now() - 86_400_000), lte: new Date(Date.now() + 30 * 86_400_000) } },
@@ -37,6 +39,8 @@ export async function workspaceOverview(actor: Actor) {
     }),
     actor.userId ? db.ask.findMany({ where: { toId: actor.userId, status: "open" }, orderBy: { createdAt: "asc" } }) : Promise.resolve([]),
     actor.userId ? db.ask.findMany({ where: { fromId: actor.userId, OR: [{ status: "open" }, { seenByAsker: false, status: { in: ["answered", "declined"] } }] }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    listGoals(),
+    db.contact.findMany({ where: { stage: { not: "parked" }, nextDate: { lte: todayStart() } }, orderBy: { nextDate: "asc" }, take: 20 }),
   ]);
   const name = (byId: string | null, agent: string | null) => actorName(founders, byId, agent);
   return {
@@ -67,6 +71,11 @@ export async function workspaceOverview(actor: Actor) {
       going: e.attendance.filter((x) => x.status === "going").map((x) => founders.find((f) => f.id === x.userId)?.name ?? "?"),
     })),
     openSuggestions: suggestions,
+    goalsSlipping: goals.flatMap((g) => {
+      const pace = goalPace(g);
+      return pace ? [{ ref: `G-${g.number}`, title: g.title, pace, done: g.progress.done, tasks: g.progress.total }] : [];
+    }),
+    followUpsDue: followUps.map((c) => ({ ref: `C-${c.number}`, name: c.name, owner: founders.find((f) => f.id === c.ownerId)?.name ?? null, nextStep: c.nextStep || null, due: c.nextDate!.toISOString().slice(0, 10) })),
     drive: drive.connected ? { folder: drive.folderName } : "not connected",
     lastWeek: activity.map((a) => `${a.createdAt.toISOString().slice(0, 10)} ${name(a.byId, a.agent)}: ${a.summary}`),
     rules: [

@@ -2,6 +2,7 @@
  * The rules that keep AI and undo from losing a person's work, against a seeded local database:
  *   DATABASE_URL=…localhost…/hq npm run test:guards
  */
+import { goalPace } from "@/lib/goal-pace";
 import { nextDue } from "@/lib/time";
 import assert from "node:assert/strict";
 import { dmyToIso } from "@/components/date-input";
@@ -140,6 +141,14 @@ async function main() {
   const rounds = await db.task.findMany({ where: { title: "guard: VAT return" }, orderBy: { number: "asc" } });
   assert.deepEqual(rounds.map((t) => [t.status, t.dueDate!.toISOString().slice(0, 10)]), [["done", "2027-01-20"], ["todo", "2027-02-20"]]);
   await db.task.deleteMany({ where: { title: "guard: VAT return" } });
+
+  // Goals: behind means tasks done trail the time gone by more than a quarter.
+  const goal = (done: number, targetDate: string) => ({ status: "active", createdAt: new Date("2026-01-01"), targetDate: new Date(targetDate), progress: { done, total: 4 } });
+  const at = new Date("2026-07-01T12:00:00Z");
+  assert.equal(goalPace(goal(0, "2026-12-31"), at), "behind");
+  assert.equal(goalPace(goal(2, "2026-12-31"), at), null);
+  assert.equal(goalPace(goal(2, "2026-06-30"), at), "overdue");
+  assert.equal(goalPace(goal(0, "2026-07-01"), at), "behind", "the target day itself is not overdue");
 
   console.log("ok");
 }

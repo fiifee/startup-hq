@@ -23,7 +23,7 @@ export async function updateSince(now = new Date()) {
 export async function updateFacts(since?: Date, now = new Date(), tz = "Europe/Tallinn") {
   const from = since ?? (await updateSince(now));
   const today = todayStart(tz, now);
-  const [goals, done, decisions, events, doing, blocked, spend] = await Promise.all([
+  const [goals, done, decisions, events, doing, blocked, spend, contacts] = await Promise.all([
     listGoals({ includeClosed: true }),
     db.task.findMany({ where: { status: "done", completedAt: { gte: from } }, orderBy: { completedAt: "desc" } }),
     db.decision.findMany({ where: { status: "active", decidedAt: { gte: from } }, orderBy: { decidedAt: "desc" } }),
@@ -32,10 +32,14 @@ export async function updateFacts(since?: Date, now = new Date(), tz = "Europe/T
     db.task.findMany({ where: { status: "blocked" }, orderBy: { updatedAt: "desc" } }),
     // The sheet is in Google Drive: without it the update just has no spend line.
     readExpenses().catch(() => null),
+    db.contact.groupBy({ by: ["stage"], _count: true, where: { kind: "customer", stage: { not: "parked" } } }),
   ]);
   const progress = goals
     .filter((g) => g.status === "active" || (g.status === "achieved" && g.achievedAt && g.achievedAt >= from))
     .map((g) => `${g.title}: ${g.status === "achieved" ? "**achieved**" : g.progress.total ? `${g.progress.done} of ${g.progress.total} tasks done` : "not started"}${g.targetDate && g.status === "active" ? `, aiming for ${formatDay(g.targetDate, "UTC", true)}` : ""}`);
+  // Counts only: who the customers are is not for an update that gets forwarded.
+  const count = (stage: string) => contacts.find((c) => c.stage === stage)?._count ?? 0;
+  const pipeline = contacts.length ? [`## Customers`, `- ${count("active")} working with us, ${count("talking")} in talks, ${count("lead")} leads`] : [];
   const day = from.toISOString().slice(0, 10);
   const spent = spend?.expenses.filter((e) => e.date >= day).reduce((n, e) => n + e.amount, 0);
   return [
@@ -43,6 +47,7 @@ export async function updateFacts(since?: Date, now = new Date(), tz = "Europe/T
     `- (Write the two or three things you most want them to know.)`,
     `## Goals`,
     bullets(progress, "No goals set."),
+    ...pipeline,
     `## Done since ${formatDay(from, tz)}`,
     bullets(done.map((t) => t.title), "Nothing marked done."),
     ...(decisions.length ? [`## Decisions`, bullets(decisions.map((d) => d.title), "")] : []),

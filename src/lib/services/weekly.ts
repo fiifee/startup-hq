@@ -16,7 +16,7 @@ export async function weeklyFacts(end = new Date()) {
   // Meetings and decisions carry a date at 00:00 UTC, so they are counted by whole days. The Monday run
   // stops before its own Monday: a meeting added later that day then lands in the next summary.
   const dated = { gte: day(start), lt: end.getUTCDay() === 1 ? day(end) : end };
-  const [founders, done, created, overdue, decisions, meetings, activity] = await Promise.all([
+  const [founders, done, created, overdue, decisions, meetings, activity, talks] = await Promise.all([
     listFounders(),
     db.task.findMany({ where: { completedAt: { gte: start, lte: end } }, include: { assignee: true } }),
     db.task.findMany({ where: { createdAt: { gte: start, lte: end } } }),
@@ -24,6 +24,7 @@ export async function weeklyFacts(end = new Date()) {
     db.decision.findMany({ where: { decidedAt: dated, status: { not: "open" } } }),
     db.meeting.findMany({ where: { date: dated }, orderBy: { date: "asc" } }),
     db.activity.findMany({ where: { createdAt: { gte: start, lte: end } } }),
+    db.contactNote.findMany({ where: { createdAt: { gte: start, lte: end } }, include: { contact: true }, orderBy: { createdAt: "asc" } }),
   ]);
   const who = (u: { name: string | null; email: string } | null) => (u ? (u.name?.split(" ")[0] ?? u.email) : "unassigned");
   const aiChanges = activity.filter((a) => a.agent).length;
@@ -37,6 +38,9 @@ export async function weeklyFacts(end = new Date()) {
     ...(decisions.length ? decisions.map((d) => `- D-${d.number} ${d.title}`) : ["- No decisions recorded."]),
     `## Meetings (${meetings.length})`,
     ...(meetings.length ? meetings.map((m) => `- ${fmt(m.date)} ${m.title}`) : ["- No meetings."]),
+    ...(talks.length
+      ? [`## Contacts (${talks.length})`, ...talks.map((n) => `- C-${n.contact.number} ${n.contact.name}: ${n.body.split("\n")[0].slice(0, 160)}`)]
+      : []),
     `## Activity`,
     `- ${created.length} tasks created, ${activity.length} changes in total, ${aiChanges} of them by AI.`,
     ...founders.map((f) => {

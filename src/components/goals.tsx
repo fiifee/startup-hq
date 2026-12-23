@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { goalPace } from "@/lib/goal-pace";
 import { toast } from "sonner";
 import { createGoalAction, updateGoalAction } from "@/app/actions";
 import { DateInput } from "./date-input";
@@ -19,6 +20,7 @@ export type GoalCardData = {
   status: string;
   horizon: string;
   targetDate: Date | null;
+  createdAt: Date;
   ownerId: string | null;
   createdById: string | null;
   createdAgent: string | null;
@@ -41,6 +43,7 @@ export function ProgressBar({ done, total, color = "var(--accent)" }: { done: nu
 export function GoalCard({ goal, founders }: { goal: GoalCardData; founders: Founder[] }) {
   const owner = founders.find((f) => f.id === goal.ownerId);
   const color = founders.find((f) => f.id === goal.createdById)?.color ?? "#7b776f";
+  const pace = goalPace(goal);
   return (
     <article className={`rounded-md border border-line bg-surface py-3 pl-4 pr-3 space-y-2 [--mark-top:1.05rem] ${goal.createdAgent ? "ai-tint" : ""}`} style={{ ["--who" as string]: color }}>
       <div className="flex items-start gap-2">
@@ -53,6 +56,7 @@ export function GoalCard({ goal, founders }: { goal: GoalCardData; founders: Fou
       <ProgressBar done={goal.progress.done} total={goal.progress.total} color={owner?.color} />
       <div className="flex items-center gap-2 flex-wrap text-xs text-ink-2">
         {goal.targetDate && <span>by {formatDate(goal.targetDate, false)}</span>}
+        {pace && <span className={pace === "overdue" ? "text-danger font-medium" : "text-warn"}>{pace}</span>}
         {goal.createdAgent && <Byline founders={founders} byId={goal.createdById} agent={goal.createdAgent} size="xs" />}
       </div>
     </article>

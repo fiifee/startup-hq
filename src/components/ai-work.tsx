@@ -13,12 +13,13 @@ import { useAction } from "./use-action";
 type Offer = { size: string; forId: string | null; goal: string; model: string };
 
 /** "Give to AI": how big, the finish line, which model and whose AI. Nothing is queued until it is sent. */
-export function GiveToAI({ taskRef, offer, approved, seen, founders, facts }: { taskRef: string; offer: Offer; approved: boolean; seen: string; founders: Founder[]; facts: Record<string, { cost: string; costFor: Record<string, string>; room: string[] }> }) {
+export function GiveToAI({ taskRef, offer, approved, seen, founders, facts, me }: { taskRef: string; offer: Offer; approved: boolean; seen: string; founders: Founder[]; facts: Record<string, { costFor: Record<string, string>; room: string[] }>; me: string }) {
   const { pending, run } = useAction();
   const [size, setSize] = useState(offer.size);
   const [goal, setGoal] = useState(offer.goal);
   const [model, setModel] = useState(offer.model);
   const [who, setWho] = useState(offer.forId ?? "");
+  const fact = facts[`${size} ${modelOf(model, size)}`];
   const changed = size !== offer.size || goal !== offer.goal || model !== offer.model || who !== (offer.forId ?? "");
   return (
     <form
@@ -59,11 +60,10 @@ export function GiveToAI({ taskRef, offer, approved, seen, founders, facts }: { 
               {founders.map((u) => <option key={u.id} value={u.id}>{shortName(u, founders)}&apos;s AI</option>)}
             </select>
           </div>
-          {facts[size] && (
+          {fact && (
             <p className="text-xs text-ink-3">
-              {(who && facts[size].costFor[who]) || facts[size].cost}
-              {modelOf(model, size) !== "standard" && ` (×${MODELS[modelOf(model, size)].weight} for the ${MODELS[modelOf(model, size)].label.toLowerCase()})`}
-              {facts[size].room.length > 0 && <span className="text-ok"> · room right now: {facts[size].room.join(", ")}</span>}
+              {fact.costFor[who || me]}
+              {fact.room.length > 0 && <span className="text-ok"> · room right now: {fact.room.join(", ")}</span>}
             </p>
           )}
         </>

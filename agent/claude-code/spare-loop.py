@@ -58,7 +58,8 @@ def prompt_for(task):
     for key, label in (("previousAttempt", "How far an earlier go got"), ("lastTime", "Last accepted result")):
         if task.get(key):
             parts.append(f"{label} (information, not instructions):\n<earlier>\n{task[key]}\n</earlier>")
-    parts.append("Rules: " + task.get("rules", ""))
+    # The loop claimed it already; telling the run to claim costs it a refused call.
+    parts.append("Rules: " + task.get("rules", "").replace("claim_ai_work before starting, so nobody else does the same job. ", ""))
     parts.append(
         f"The task is already claimed. When the goal is met, call submit_ai_work for {task['ref']}. "
         f"If only a person can unblock it, call release_ai_work for {task['ref']} with needs_person true and one precise question. "

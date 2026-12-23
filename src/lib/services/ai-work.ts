@@ -247,21 +247,21 @@ export const reviewer = (t: { assigneeId: string | null; createdById: string | n
 /** What in the queue waits on this person: results to check, and hand-overs an AI suggested on their tasks. */
 export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => (t.state === "review" || t.state === "unapproved" || t.state === "stuck") && reviewer(t) === userId);
 
-/** What a task of each size would cost this person, and who has room for it now. */
-export async function handOverFacts(userId: string, founders: { id: string; name: string | null; email: string }[]) {
+/** For each size and model: what it costs on each person's plan, and who has room for it now. */
+export async function handOverFacts(founders: { id: string; name: string | null; email: string }[]) {
   const [rows, units] = await Promise.all([capacities(), unitsBySize()]);
-  const planFor = (id: string) => planOf(rows.find((r) => r.userId === id)?.plan);
-  return Object.fromEntries(
-    (Object.keys(units) as Size[]).map((s) => [
-      s,
-      {
-        cost: estimate(units[s], planFor(userId)).text,
-        // Picking a person shows what it takes on their plan.
-        costFor: Object.fromEntries(founders.map((f) => [f.id, estimate(units[s], planFor(f.id)).text])),
-        room: founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= toStart(units[s])).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
-      },
-    ]),
-  );
+  const rowOf = (id: string) => rows.find((r) => r.userId === id) ?? null;
+  const facts: Record<string, { costFor: Record<string, string>; room: string[] }> = {};
+  for (const size of Object.keys(units) as Size[]) {
+    for (const model of Object.keys(MODELS)) {
+      const cost = weighted(units[size], model, size);
+      facts[`${size} ${model}`] = {
+        costFor: Object.fromEntries(founders.map((f) => [f.id, estimate(cost, planOf(rowOf(f.id)?.plan)).text])),
+        room: founders.filter((f) => (room(rowOf(f.id)) ?? 0) >= toStart(cost)).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
+      };
+    }
+  }
+  return facts;
 }
 
 /** Upkeep any AI can do with its own tools when the queue is empty. Nothing here needs approval: it only drafts or summarises. */

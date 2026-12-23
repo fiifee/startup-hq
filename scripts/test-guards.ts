@@ -150,6 +150,13 @@ async function main() {
   assert.equal(goalPace(goal(2, "2026-06-30"), at), "overdue");
   assert.equal(goalPace(goal(0, "2026-07-01"), at), "behind", "the target day itself is not overdue");
 
+  // Leave the database as it was found.
+  const mineOnly = { title: { startsWith: "guard:" } };
+  await db.task.deleteMany({ where: mineOnly });
+  await db.note.deleteMany({ where: mineOnly });
+  await db.meeting.deleteMany({ where: mineOnly });
+  await db.event.deleteMany({ where: { OR: [mineOnly, { title: { startsWith: "Guardcamp " } }] } });
+
   console.log("ok");
 }
 

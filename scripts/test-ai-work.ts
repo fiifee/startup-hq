@@ -154,6 +154,16 @@ async function main() {
   await revertActivity(asker, done.id);
   assert.equal((await get(undo.id)).state, "review");
 
+  // An AI cannot close its own work; a person ticking it done accepts it
+  const tick = await createTask(asker, { title: "aiq: tick" });
+  await offerToAI(asker, tick.number, "S");
+  await claimWork(runner, tick.number);
+  await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
+  await submitWork(runner, tick.number, "result");
+  await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
+  await updateTask(asker, tick.number, { status: "done" });
+  assert.equal(await db.aiRun.count({ where: { taskId: tick.id, outcome: "accepted" } }), 1);
+
   // Approval does not stretch or come back
   const one = await createTask(asker, { title: "aiq: once" });
   await offerToAI(asker, one.number, "S");

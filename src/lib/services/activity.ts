@@ -79,10 +79,17 @@ export async function revertActivity(actor: Actor, activityId: string) {
         // Undoing "done" or "skip" also takes back the round it added.
         const closed = (s: unknown) => s === "done" || s === "dropped";
         const clear = !!now && closed(now.status) && !closed(fields.status) && (await takeBackNext(tx, now.nextId));
+        // Undoing an accepted AI result puts it back to be checked.
+        let aiRunId: string | undefined;
+        const linked = before.aiRunId as string | null | undefined;
+        if (linked && now?.status === "done" && fields.status !== "done") {
+          if ((await tx.aiRun.updateMany({ where: { id: linked, outcome: "accepted" }, data: { outcome: "submitted" } })).count) aiRunId = linked;
+        }
         await tx.task.update({
           where: { id: a.entityId },
           data: {
             ...fields,
+            ...(aiRunId ? { aiRunId } : {}),
             ...(clear ? { nextId: null } : {}),
             // Undo restores the task, never an offer to AI; older wording needs a new OK.
             ...(now && (fields.title !== now.title || fields.description !== now.description) ? { aiApproved: false } : {}),

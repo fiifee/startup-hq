@@ -7,8 +7,8 @@ import { ai, human } from "@/lib/actor";
 import { estimate, expiring, room, unitsBetween, unitsFor, type Reading } from "@/lib/ai-budget";
 import { db } from "@/lib/db";
 import { revertActivity } from "@/lib/services/activity";
-import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork, lastRound } from "@/lib/services/ai-work";
-import { createTask, skipRound, updateTask } from "@/lib/services/tasks";
+import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork, lastRound, previousAttempt } from "@/lib/services/ai-work";
+import { addTaskComment, createTask, skipRound, updateTask } from "@/lib/services/tasks";
 import { runTool } from "@/lib/tools";
 
 const now = new Date("2026-12-23T12:00:00Z");
@@ -128,6 +128,31 @@ async function main() {
   const rivals = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
   assert.deepEqual(rivals.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
   assert.equal(await db.aiRun.count({ where: { taskId: race.id } }), 1);
+
+  // Blocked waits for a person; the next go sees how far the last one got
+  const stuck = await createTask(asker, { title: "aiq: stuck", priority: "urgent" });
+  await offerToAI(asker, stuck.number, "XL");
+  await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 0, weekUsed: 0 });
+  assert.equal((await findWork(users[1].id)).jobs.find((x) => x.units === 150)!.fits, true, "very large can still start on Pro");
+  await claimWork(runner, stuck.number);
+  await claimWork(runner, stuck.number); // resuming your own is fine
+  assert.equal((await findWork(users[1].id)).inProgress.some((t) => t.id === stuck.id), true);
+  await releaseWork(runner, stuck.number, "need the DNS login", true);
+  assert.equal((await get(stuck.id)).state, "stuck");
+  assert.equal(await previousAttempt(stuck.id), "need the DNS login");
+  await addTaskComment(asker, stuck.number, "it is in the vault");
+  assert.equal((await get(stuck.id)).state, "open");
+
+  // Undoing Accept brings the result back; a waiting result cannot be skipped away
+  const undo = await createTask(asker, { title: "aiq: undo", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
+  await offerToAI(asker, undo.number, "S");
+  await claimWork(runner, undo.number);
+  await submitWork(runner, undo.number, "result");
+  await assert.rejects(skipRound(asker, undo.number), /waiting/);
+  await reviewWork(asker, undo.number, true);
+  const done = await db.activity.findFirstOrThrow({ where: { entityId: undo.id, action: "updated" }, orderBy: { createdAt: "desc" } });
+  await revertActivity(asker, done.id);
+  assert.equal((await get(undo.id)).state, "review");
 
   // Approval does not stretch or come back
   const one = await createTask(asker, { title: "aiq: once" });

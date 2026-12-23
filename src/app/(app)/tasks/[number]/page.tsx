@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { handOverFacts } from "@/lib/services/ai-work";
+import { handOverFacts, isLive } from "@/lib/services/ai-work";
 import { Markdown } from "@/components/markdown";
 import { GiveToAI, ReviewButtons } from "@/components/ai-work";
 import { notFound } from "next/navigation";
@@ -80,7 +80,7 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
         <TaskEditor task={task} founders={founders} goals={goals} />
         {task.status !== "done" && task.status !== "dropped" && (
           <div className="mt-4 pt-4 border-t border-line space-y-3">
-            {aiRun?.outcome === "" && (
+            {aiRun && isLive(aiRun) && (
               <p className="text-sm text-ink-2 flex items-center gap-2 flex-wrap">
                 <Byline founders={founders} byId={aiRun.userId} agent={aiRun.agent} size="xs" /> is working on this, started {relative(aiRun.startedAt)}
               </p>

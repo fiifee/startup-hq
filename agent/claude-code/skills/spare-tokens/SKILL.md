@@ -8,7 +8,7 @@ description: Use the user's spare AI capacity on their team's Startup HQ queue. 
 Needs the Startup HQ connector (MCP). If `find_ai_work` is not available, say how to connect it
 (Startup HQ, Settings) and stop.
 
-1. Call `find_ai_work`. If it says usage is unknown, ask the user roughly how much they have left,
+1. Call `find_ai_work`. Finish anything it lists as `unfinished` first. If it says usage is unknown, ask the user roughly how much they have left,
    or take one small task.
 2. Show the jobs that fit with their estimates, in one short list. If the user already said to get
    on with it, start with the first one that fits.

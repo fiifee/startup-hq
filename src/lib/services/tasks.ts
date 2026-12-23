@@ -224,6 +224,9 @@ export async function skipRound(actor: Actor, ref: string | number) {
   const current = await findTask(ref);
   if (!current.repeat) throw new Error(`T-${current.number} does not repeat`);
   if (current.status === "done" || current.status === "dropped") throw new Error(`T-${current.number} is already ${current.status}`);
+  if (current.aiRunId && (await db.aiRun.count({ where: { id: current.aiRunId, outcome: "submitted" } }))) {
+    throw new Error(`An AI result on T-${current.number} is waiting: accept it or send it back first`);
+  }
   return db.$transaction(async (tx) => {
     const { assignee: _a, meeting: _m, goal: _g, ...before } = current;
     void _a; void _m; void _g;

@@ -140,7 +140,7 @@ export default async function Home() {
                   {aiMine.map((t) => (
                     <li key={t.id} className="px-4 py-2.5 text-sm">
                       <Link href={`/tasks/${t.number}`} className="hover:underline"><span className="ref mr-1.5">T-{t.number}</span>{t.title}</Link>
-                      <span className="text-xs text-ink-3"> · {t.state === "review" ? "finished, check it" : "an AI suggests handing this over"}</span>
+                      <span className="text-xs text-ink-3"> · {t.state === "review" ? "finished, check it" : t.state === "stuck" ? "given back, needs you" : "an AI suggests handing this over"}</span>
                     </li>
                   ))}
                 </ul>

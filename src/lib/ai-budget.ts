@@ -11,6 +11,9 @@ export const SIZES = {
 } as const;
 export type Size = keyof typeof SIZES;
 
+/** What has to be free to start: a very large job runs over several windows. */
+export const toStart = (units: number) => Math.min(units, SIZES.L.units);
+
 /** Plan ratios as published: Pro 1x, Max 5x, Ultra 10x a week with no five-hour limit. */
 export const PLANS = {
   pro: { label: "Pro", window: 1 as number | null, week: 1 },

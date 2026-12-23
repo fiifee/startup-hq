@@ -4,7 +4,7 @@ import { CopyButton } from "@/components/settings";
 import { Markdown } from "@/components/markdown";
 import { Avatar, Byline, firstName } from "@/components/people";
 import { cardCls, formatDate, h1Cls, h2Cls, relative } from "@/components/ui";
-import { current, estimate, expiring, planOf, PLANS, room, type Reading } from "@/lib/ai-budget";
+import { current, estimate, expiring, planOf, PLANS, room, toStart, type Reading } from "@/lib/ai-budget";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiTasks, capacities, reviewer, unitsBySize } from "@/lib/services/ai-work";
@@ -62,7 +62,7 @@ export default async function AiPage() {
   const who = (id: string | null) => founders.find((f) => f.id === id);
   const sub = "px-4 py-3 border-b border-line";
   /** Who has room for something this big, from what their machines reported. */
-  const takers = (cost: number) => founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= cost).map((f) => firstName(f));
+  const takers = (cost: number) => founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= toStart(cost)).map((f) => firstName(f));
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -132,6 +132,7 @@ export default async function AiPage() {
                   {t.state === "unapproved" && <span className="text-warn">an AI suggests this</span>}
                   {t.state === "later" && t.dueDate && <span className="text-ink-3">opens 2 days before {formatDate(t.dueDate, false)}</span>}
                   {t.state === "open" && !t.aiForId && <Takers takers={takers(units[t.aiSize as keyof typeof units])} />}
+                  {t.state === "stuck" && <span className="text-warn">given back, needs a person: {t.stuck}</span>}
                   {t.state === "held" && <span className="text-ink-3">{t.status === "blocked" ? "blocked" : "not confirmed yet"}</span>}
                 </div>
               </div>

@@ -3,7 +3,7 @@
  * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
  */
 import type { Prisma, Task } from "@prisma/client";
-import { estimate, isSize, planOf, room, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
+import { estimate, isSize, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity } from "./activity";
@@ -16,7 +16,15 @@ const LEAD_MS = 2 * 86_400_000;
 /** A claim nobody finished is open again after this. */
 const LEASE_MS = 6 * 3_600_000;
 const PRIORITY: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
-const include = { assignee: true, goal: { select: { number: true, title: true } }, aiRuns: { orderBy: { startedAt: "desc" as const }, take: 5 } };
+const include = {
+  assignee: true,
+  goal: { select: { number: true, title: true } },
+  aiRuns: { orderBy: { startedAt: "desc" as const }, take: 5 },
+  comments: { where: { agent: null }, orderBy: { createdAt: "desc" as const }, take: 1 },
+};
+
+/** Claimed and not yet given up on. */
+export const isLive = (run: { outcome: string; startedAt: Date }, now = new Date()) => !run.outcome && +now - +run.startedAt < LEASE_MS;
 
 export type AiTask = Awaited<ReturnType<typeof aiTasks>>[number];
 
@@ -26,18 +34,23 @@ export async function aiTasks(now = new Date()) {
   return tasks
     .map((t) => {
       const run = t.aiRuns.find((r) => r.id === t.aiRunId) ?? null;
+      // An AI gave it back needing a person, and nobody has answered or edited the task since.
+      const last = t.aiRuns[0];
+      const stuck = last?.outcome === "blocked" && last.endedAt && +t.updatedAt <= +last.endedAt && +(t.comments[0]?.createdAt ?? 0) <= +last.endedAt ? last.result : null;
       const state = !t.aiApproved
         ? ("unapproved" as const)
         : run?.outcome === "submitted"
           ? ("review" as const)
-          : run && !run.outcome && +now - +run.startedAt < LEASE_MS
+          : run && isLive(run, now)
             ? ("running" as const)
-            : t.status === "blocked" || t.status === "proposed"
+            : stuck !== null
+              ? ("stuck" as const)
+              : t.status === "blocked" || t.status === "proposed"
               ? ("held" as const)
               : t.repeat && t.dueDate && +t.dueDate - +now > LEAD_MS
                 ? ("later" as const)
                 : ("open" as const);
-      return { ...t, run, state };
+      return { ...t, run, state, stuck };
     })
     .sort(
       (a, b) =>
@@ -108,11 +121,13 @@ export async function findWork(userId: string, now = new Date()) {
   open.sort((a, b) => Number(!a.aiForId) - Number(!b.aiForId));
   const jobs = open.map((t) => {
     const cost = units[t.aiSize as Size];
-    const fits = cost <= left;
+    const fits = toStart(cost) <= left;
     if (fits) left -= cost;
     return { task: t, units: cost, estimate: estimate(cost, plan).text, fits };
   });
-  return { plan, free, jobs };
+  // Taken earlier and never finished (a closed session): theirs to resume.
+  const inProgress = tasks.filter((t) => t.state === "running" && t.run?.userId === userId);
+  return { plan, free, jobs, inProgress };
 }
 
 /** Take a task. Two AIs asking at once: one gets it. */
@@ -121,7 +136,8 @@ export async function claimWork(actor: Actor, ref: string | number, now = new Da
   const found = await findTask(ref);
   const t = (await aiTasks(now)).find((x) => x.id === found.id);
   if (!t) throw new Error(`T-${found.number} is not offered to AI`);
-  if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet", later: "This round is not due yet" }[t.state]);
+  if (t.state === "running" && t.run?.userId === userId) return t.number;
+  if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet", later: "This round is not due yet", stuck: "It was given back and needs a person first" }[t.state]);
   if (t.aiForId && t.aiForId !== userId) throw new Error("This one is for another person's AI");
   const capacity = await db.aiCapacity.findUnique({ where: { userId } });
   await db.$transaction(async (tx) => {
@@ -181,17 +197,25 @@ export async function submitWork(actor: Actor, ref: string | number, result: str
 }
 
 /** Give a task back unfinished, saying why. */
-export async function releaseWork(actor: Actor, ref: string | number, why: string) {
+export async function releaseWork(actor: Actor, ref: string | number, why: string, needsPerson = false) {
   const task = await findTask(ref);
   const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
   if (!run || run.outcome) throw new Error(`Nobody is working on T-${task.number}`);
   if (isAI(actor) && run.userId !== actor.userId) throw new Error("Another person's AI has this one");
   await db.$transaction(async (tx) => {
-    await move(tx, run.id, "", { outcome: "released", endedAt: new Date(), result: why.trim().slice(0, 2000) });
+    await move(tx, run.id, "", { outcome: needsPerson ? "blocked" : "released", endedAt: new Date(), result: why.trim().slice(0, 2000) });
     await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
     if (why.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: `Gave this back: ${why.trim().slice(0, 2000)}`, ...by(actor) } });
   });
   if (task.status === "doing") await updateTask(actor, task.number, { status: "todo" });
+  // Stamped after our own writes, so only a person's later answer reopens a blocked one.
+  await db.aiRun.update({ where: { id: run.id }, data: { endedAt: new Date() } });
+}
+
+/** What an earlier go at this task left behind, so the next one does not start from nothing. */
+export async function previousAttempt(taskId: string) {
+  const run = await db.aiRun.findFirst({ where: { taskId, outcome: { in: ["sent_back", "released", "blocked"] } }, orderBy: { startedAt: "desc" } });
+  return run?.result || null;
 }
 
 /** A person accepts a result (the task is done) or sends it back into the queue with a note. */
@@ -202,7 +226,8 @@ export async function reviewWork(actor: Actor, ref: string | number, accept: boo
   if (run?.outcome !== "submitted") throw new Error(`T-${task.number} has no result to check`);
   await db.$transaction(async (tx) => {
     await move(tx, run.id, "submitted", { outcome: accept ? "accepted" : "sent_back" });
-    await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
+    // An accepted run stays linked, so undoing "done" can bring the result back.
+    if (!accept) await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
     if (note.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: note.trim().slice(0, 2000), ...by(actor) } });
   });
   // Done adds the next round of a repeating task, offered to AI the same way.
@@ -213,7 +238,7 @@ export async function reviewWork(actor: Actor, ref: string | number, accept: boo
 export const reviewer = (t: { assigneeId: string | null; createdById: string | null }) => t.assigneeId ?? t.createdById;
 
 /** What in the queue waits on this person: results to check, and hand-overs an AI suggested on their tasks. */
-export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => (t.state === "review" || t.state === "unapproved") && reviewer(t) === userId);
+export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => (t.state === "review" || t.state === "unapproved" || t.state === "stuck") && reviewer(t) === userId);
 
 /** What a task of each size would cost this person, and who has room for it now. */
 export async function handOverFacts(userId: string, founders: { id: string; name: string | null; email: string }[]) {
@@ -224,7 +249,7 @@ export async function handOverFacts(userId: string, founders: { id: string; name
       s,
       {
         cost: estimate(units[s], plan).text,
-        room: founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= units[s]).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
+        room: founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= toStart(units[s])).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
       },
     ]),
   );

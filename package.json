@@ -8,15 +8,15 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma migrate deploy && next build",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "db:migrate": "prisma migrate deploy",
-    "seed:demo": "tsx --tsconfig tsconfig.json scripts/seed-demo.ts",
-    "test:expenses": "tsx --tsconfig tsconfig.json scripts/test-expenses.ts",
-    "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts",
-    "db:restore": "tsx --tsconfig tsconfig.json scripts/restore-backup.ts",
-    "test:backup": "tsx --tsconfig tsconfig.json scripts/test-backup.ts",
-    "test:ai-work": "tsx --tsconfig tsconfig.json scripts/test-ai-work.ts",
-    "test:guards": "tsx --tsconfig tsconfig.json scripts/test-guards.ts"
+    "seed:demo": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/seed-demo.ts",
+    "test:expenses": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/test-expenses.ts",
+    "test:drive-images": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/test-drive-images.ts",
+    "db:restore": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/restore-backup.ts",
+    "test:backup": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/test-backup.ts",
+    "test:ai-work": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/test-ai-work.ts",
+    "test:guards": "tsx --env-file-if-exists=.env --tsconfig tsconfig.json scripts/test-guards.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.74",
@@ -24,13 +24,14 @@
     "@ai-sdk/google": "^4.0.90",
     "@ai-sdk/openai": "^4.0.86",
     "@dnd-kit/core": "^6.3.1",
-    "@prisma/client": "^6.19.3",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "ai": "^7.0.130",
     "clsx": "^2.1.1",
     "jose": "^6.2.12",
     "lucide-react": "^1.52.0",
     "next": "16.4.6",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "^10.1.0",
@@ -48,5 +49,9 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "mysql2": "^3.24.7"
   }
 }

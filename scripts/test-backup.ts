@@ -4,8 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
-import { db } from "@/lib/db";
+import { connect, db } from "@/lib/db";
 import { saveDriveConnection } from "@/lib/google";
 import { backUp, backupStatus, dumpDatabase, restoreDatabase, unpack } from "@/lib/services/backup";
 
@@ -29,7 +28,7 @@ globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
 async function main() {
   const url = process.env.EMPTY_DATABASE_URL ?? "";
   for (const u of [process.env.DATABASE_URL ?? "", url]) if (!/@(localhost|127\.0\.0\.1)[:/]/.test(u)) throw new Error("Runs against local databases only.");
-  const empty = new PrismaClient({ datasourceUrl: url });
+  const empty = connect(url);
   await saveDriveConnection("refresh", "raiko@example.com");
   await db.setting.deleteMany({ where: { key: "backup.last" } });
 

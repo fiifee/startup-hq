@@ -2,7 +2,7 @@
  * The shared queue for spare AI capacity. Startup HQ never runs anything itself and never
  * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
  */
-import type { Prisma, Task } from "@prisma/client";
+import type { Prisma, Task } from "@/generated/prisma/client";
 import { estimate, isLive, isModel, isSize, modelOf, MODELS, weighted, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";

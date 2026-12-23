@@ -128,7 +128,7 @@ flowchart LR
 ## Stack
 
 Next.js 16 (App Router, server actions) · React 19 · TypeScript · Tailwind CSS 4 ·
-Prisma 6 on Neon Postgres · AI SDK 7 (Anthropic, OpenAI, Google, DeepSeek) · Vercel and
+Prisma 7 on Neon Postgres · AI SDK 7 (Anthropic, OpenAI, Google, DeepSeek) · Vercel and
 Vercel Cron · Google OAuth and Drive over plain `fetch` · dnd-kit.
 
 | Path | What |

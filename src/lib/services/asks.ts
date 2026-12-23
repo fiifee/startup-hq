@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity, type Tx } from "./activity";

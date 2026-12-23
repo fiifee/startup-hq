@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { firstName } from "@/components/people";
 import { TaskBoard } from "@/components/task-board";
 import { ConfirmAll, QuickAddTask, TaskList } from "@/components/tasks";

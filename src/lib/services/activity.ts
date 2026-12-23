@@ -1,5 +1,5 @@
 import { takeBackNext } from "./tasks";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "../actor";
 import { db } from "../db";
 

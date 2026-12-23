@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { ActivityFeed } from "@/components/activity";
 import { firstName } from "@/components/people";
 import { cardCls, h1Cls } from "@/components/ui";

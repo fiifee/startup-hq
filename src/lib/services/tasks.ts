@@ -1,7 +1,7 @@
-import type { Task } from "@prisma/client";
+import type { Task } from "@/generated/prisma/client";
 import { isLive } from "../ai-budget";
 import { nextDue, REPEATS } from "../time";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity } from "./activity";

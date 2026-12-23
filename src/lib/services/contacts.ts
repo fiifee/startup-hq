@@ -1,5 +1,5 @@
 /** People outside the team, with what we owe each of them next. */
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { todayStart } from "../time";

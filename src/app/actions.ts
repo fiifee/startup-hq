@@ -39,6 +39,7 @@ import { addTaskComment, connectComment, createTask, deleteTask, editTaskComment
 import { answerAsk, cancelAsk, createAsk, markAnswersSeen, type AskTarget } from "@/lib/services/asks";
 import { generateWeeklySummary } from "@/lib/services/weekly";
 import { isTheme } from "@/lib/themes";
+import { resetCalendar } from "@/lib/services/calendar";
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -643,6 +644,11 @@ export async function revokeApiTokenAction(id: string) {
   return attempt(async () => {
     await db.apiToken.updateMany({ where: { id, userId: user.id }, data: { revokedAt: new Date() } });
   });
+}
+
+export async function resetCalendarAction() {
+  const { user } = await me();
+  return attempt(() => resetCalendar(user.id));
 }
 
 export async function revokeGrantAction(id: string) {

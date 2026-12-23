@@ -9,6 +9,7 @@ import { parseDeadline } from "@/lib/deadline";
 import { db } from "@/lib/db";
 import { safeNext } from "@/lib/google-flow";
 import { revertActivity } from "@/lib/services/activity";
+import { calendarFeed, calendarPath, calendarUser, resetCalendar } from "@/lib/services/calendar";
 import { createEvent, updateEvent } from "@/lib/services/events";
 import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
 import { createNote, updateNote } from "@/lib/services/notes";
@@ -72,6 +73,16 @@ async function main() {
   assert.equal(due("Vaata 2 nädala pärast uuesti üle"), "2027-01-06");
   assert.equal(dmyToIso("5.1", new Date(today)), "2027-01-05");
   assert.equal(dmyToIso("20.12", new Date(today)), "2026-12-20");
+
+  // A calendar feed opens only with its own signed address, and a reset ends it.
+  const path = (await calendarPath(me)).split("/").pop()!;
+  assert.equal((await calendarUser(path))?.id, me);
+  assert.equal(await calendarUser(`${me}.wrong`), null);
+  const ics = await calendarFeed(me, "https://hq.example");
+  assert.match(ics, /BEGIN:VCALENDAR[\s\S]*SUMMARY:Guardcamp[\s\S]*END:VCALENDAR/);
+  assert.ok(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "lines are folded");
+  await resetCalendar(me);
+  assert.equal(await calendarUser(path), null);
 
   console.log("ok");
 }

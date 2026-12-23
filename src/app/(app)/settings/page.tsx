@@ -1,9 +1,11 @@
 import { AiKeys, ApiTokens, AutoAIToggle, BackUpNow, CodeBlock, DriveDisconnect, FolderPicker, Founders, Grants, ProfileForm, SummaryFormat, TimezonePicker } from "@/components/settings";
+import { CalendarFeed } from "@/components/calendar-feed";
 import { btnPrimary, btnSecondary, cardCls, h1Cls, h2Cls, relative } from "@/components/ui";
 import { requestOrigin, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { driveStatus } from "@/lib/google";
 import { backupStatus } from "@/lib/services/backup";
+import { calendarPath } from "@/lib/services/calendar";
 import { getMeetingFormat } from "@/lib/services/format";
 import { listFounders } from "@/lib/services/people";
 
@@ -26,6 +28,7 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
   const sp = await props.searchParams;
   const base = await requestOrigin();
   const mcpUrl = `${base}/api/mcp`;
+  const calendarUrl = `${base}${await calendarPath(user.id)}`;
   const [founders, keys, tokens, grants, drive, format, backup] = await Promise.all([
     listFounders(),
     db.aiKey.findMany({ where: { userId: user.id }, select: { provider: true, model: true, last4: true } }),
@@ -95,6 +98,10 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
 
       <Section id="format" title="Meeting summary format" intro="Chosen once for the whole team.">
         <SummaryFormat sections={format} />
+      </Section>
+
+      <Section id="calendar" title="Calendar" intro="Confirmed events and your task deadlines in your own calendar. Treat the address like a password: anyone who has it can read them.">
+        <CalendarFeed url={calendarUrl} />
       </Section>
 
       <Section id="profile" title="You">

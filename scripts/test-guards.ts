@@ -13,6 +13,7 @@ import { calendarFeed, calendarPath, calendarUser, resetCalendar } from "@/lib/s
 import { createEvent, updateEvent } from "@/lib/services/events";
 import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
 import { createNote, updateNote } from "@/lib/services/notes";
+import { sinceLastVisit } from "@/lib/services/since";
 import { resolveSuggestion } from "@/lib/services/suggestions";
 import { createTask, updateTask } from "@/lib/services/tasks";
 
@@ -83,6 +84,18 @@ async function main() {
   assert.ok(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "lines are folded");
   await resetCalendar(me);
   assert.equal(await calendarUser(path), null);
+
+  // "Since your last visit" keeps its start until an hour away, and leaves out your own hand edits.
+  await db.setting.deleteMany({ where: { key: `seen:${me}` } });
+  const t0 = new Date();
+  assert.equal((await sinceLastVisit(me, t0)).changes.length, 0);
+  const mine = await createTask(person, { title: "guard: by hand" });
+  const theirs = await createTask(claude, { title: "guard: by my AI" });
+  const soon = await sinceLastVisit(me, new Date(+t0 + 10 * 60_000));
+  assert.equal(soon.since.getTime(), t0.getTime());
+  assert.ok(soon.changes.some((c) => c.entityId === theirs.id));
+  assert.ok(!soon.changes.some((c) => c.entityId === mine.id));
+  assert.equal((await sinceLastVisit(me, new Date(+t0 + 3 * 3_600_000))).since.getTime(), +t0 + 10 * 60_000);
 
   console.log("ok");
 }

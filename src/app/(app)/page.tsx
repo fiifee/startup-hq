@@ -7,6 +7,7 @@ import { SuggestionList } from "@/components/suggestion-list";
 import { ConfirmAll, QuickAddTask, TaskList } from "@/components/tasks";
 import { ConfirmAllEvents, EventLinks, ImportanceChip, ProposedEvent } from "@/components/timeline";
 import { cardCls, formatDate, h1Cls, h2Cls } from "@/components/ui";
+import { SinceLastVisit } from "@/components/since";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recentActivity } from "@/lib/services/activity";
@@ -15,7 +16,8 @@ import { listFounders } from "@/lib/services/people";
 import { listAsks } from "@/lib/services/asks";
 import { listOpenSuggestions } from "@/lib/services/suggestions";
 import { eventLinks, isJoinLink } from "@/lib/links";
-import { daysUntil, formatWhen } from "@/lib/time";
+import { sinceLastVisit } from "@/lib/services/since";
+import { daysUntil, formatWhen, hm } from "@/lib/time";
 import { daysAgo, feedItems } from "@/lib/view";
 
 /**
@@ -54,7 +56,10 @@ export default async function Home() {
     listAsks({ toId: user.id, status: ["open"] }),
     listAsks({ involving: user.id, since: daysAgo(14), status: ["open", "answered", "declined"], limit: 30 }),
   ]);
-  const hour = new Date().getHours();
+  const away = await sinceLastVisit(user.id);
+  const awayAt = formatWhen(away.since, false, user.timezone).main;
+  // The server runs on UTC, so the hour is read in the viewer's own zone.
+  const hour = Number(hm(new Date(), user.timezone).slice(0, 2));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   // Recent requests either way, minus open ones to me (those are under Needs you).
   const pastAsks = myAsks
@@ -133,6 +138,8 @@ export default async function Home() {
           </div>
         </section>
       )}
+
+      {away.changes.length > 0 && <SinceLastVisit when={awayAt} changes={away.changes} founders={founders} />}
 
       {pastAsks.length > 0 && (
         <section>

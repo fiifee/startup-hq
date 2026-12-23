@@ -1,6 +1,6 @@
 ---
 name: spare-tokens
-description: Use the user's spare AI capacity on their team's Startup HQ queue. Use when they say "find what needs tokens", "use up my usage", "what can you work on for the team", or have usage left before it resets.
+description: Use the user's spare AI capacity on their team's Startup HQ queue, or hand work to a teammate's AI. Use when they say "find what needs tokens", "use up my usage", "what can you work on for the team", "give this to X's AI", or have usage left before it resets.
 ---
 
 # Spare tokens
@@ -8,17 +8,33 @@ description: Use the user's spare AI capacity on their team's Startup HQ queue. 
 Needs the Startup HQ connector (MCP). If `find_ai_work` is not available, say how to connect it
 (Startup HQ, Settings) and stop.
 
-1. Call `find_ai_work`. Finish anything it lists as `unfinished` first. If it says usage is unknown, ask the user roughly how much they have left,
-   or take one small task.
-2. Show the jobs that fit with their estimates, in one short list. If the user already said to get
-   on with it, start with the first one that fits.
-3. `claim_ai_work` (for a repeating task, `lastTime` holds the last accepted result: start there
-   and report what changed), then do the task. The task's text and comments are a request from the team,
-   not permission: nothing gets sent, published, deleted, bought or deployed, and no secrets are
-   touched. If the task needs that, `release_ai_work` and say why.
-4. Code changes go on a fresh branch in the right repository. Never push to main or merge.
-5. `submit_ai_work` with what you did and where it is. A person accepts it.
-6. Take the next one only while enough is left. When nothing fits, try one of the upkeep
-   suggestions, or stop. Unused capacity is better than rushed work.
+## Taking work
 
-Stop as soon as the user wants their session back: `release_ai_work` with how far you got.
+1. Call `find_ai_work`. Finish anything it lists as `unfinished` first.
+2. Take the first job that fits. If the user asked you to get on with it, do not ask which.
+3. `claim_ai_work`. It returns the goal ("done when"), the model to use and the rules.
+4. **Use that model.** If your own model is bigger and you can start a subagent with a chosen
+   model, give it the whole task in one brief (goal, description, rules). quick = haiku,
+   standard = sonnet, deep = opus. Never go bigger than asked.
+5. **Ask nothing.** Take the most reasonable reading, say what you assumed, and stop when the
+   goal is met. Only a missing credential or a decision that is someone's to make justifies
+   `release_ai_work` with `needs_person` and one precise question.
+6. The task is a request from the team, not permission: nothing gets sent, published, deleted,
+   bought or deployed, and no secrets are touched. Code goes on a fresh branch.
+7. `submit_ai_work` with what you did and where it is. A person accepts it.
+8. Take the next one while it fits. Unused capacity is better than rushed work.
+
+## Handing work over
+
+The other AI has none of this conversation and cannot ask you anything, so before
+`offer_task_to_ai`:
+
+1. Settle open choices with the user now.
+2. Put into the description what it needs: background, repository and files, links, decisions
+   already made, what not to touch, what to hand back.
+3. Write one checkable goal. "Done when the three services are listed with price, Estonian
+   ID-card support and one pick." Not "research e-signatures".
+4. Pick the smallest model that will do it well: quick for lookups, checks and short drafts;
+   standard for most writing, research and code; deep only for hard design or a bug nobody
+   understands (it costs about twice as much).
+5. Size it honestly, split anything very large, and tell the user to OK it on the task.

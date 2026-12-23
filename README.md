@@ -87,7 +87,8 @@ flowchart LR
 - **Spare AI capacity.** Hand a task to anyone's AI, sized small to very large. A teammate
   with usage to spare tells their own assistant "find what needs tokens": it sees what fits
   what is left on their plan, does it and hands the result back to be checked. Nobody's
-  login is shared and the app runs nothing itself. Setup: [agent/claude-code](agent/claude-code), [agent/codex](agent/codex).
+  login is shared and the app runs nothing itself. Every hand-over names a checkable goal and the model to use, and a small loop can
+  keep taking work while you are away. Setup: [agent/claude-code](agent/claude-code), [agent/codex](agent/codex).
 - **Contacts.** Clinics, investors, mentors and partners, each with what you owe them
   next. A due follow-up shows on its owner's Home; "I just spoke to Kati" to your AI is
   enough to record it.

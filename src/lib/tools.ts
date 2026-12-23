@@ -28,7 +28,7 @@ import { updateFacts } from "./services/update";
 import { CONTACT_KINDS, CONTACT_STAGES, createContact, getContactDetail, listContacts, logContact, updateContact } from "./services/contacts";
 import { listOpenSuggestions } from "./services/suggestions";
 import { addTaskComment, createTask, getTaskDetail, listTasks, updateTask } from "./services/tasks";
-import { addExpense, addSubscription, CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, updateExpense, updateSubscription } from "./services/expenses";
+import { addExpense, addSubscription, cashInBank, runway, CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, updateExpense, updateSubscription } from "./services/expenses";
 
 export type ToolDef = {
   name: string;
@@ -51,6 +51,15 @@ function contactOut(c: { number: number; name: string; organisation: string; kin
     contact: `C-${c.number}`, name: c.name, organisation: c.organisation || null, kind: c.kind, stage: c.stage, about: c.about || null,
     owner: c.ownerId ? name(c.ownerId, null) : null, nextStep: c.nextStep || null, nextDate: c.nextDate?.toISOString().slice(0, 10) ?? null,
   };
+}
+
+/** Null until someone has typed the bank balance on the Expenses page. */
+async function runwayNow(sheet: NonNullable<Awaited<ReturnType<typeof readExpenses>>>) {
+  const cash = await cashInBank();
+  if (!cash) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const { monthlySubscriptions } = summarize(sheet.expenses, sheet.subscriptions, today);
+  return { cashEur: cash.amount, asOf: cash.date, ...runway(sheet.expenses, monthlySubscriptions, cash.amount, today) };
 }
 
 const taskRef = z.union([z.string(), z.number()]).describe('Task number like "T-12" or 12, or the task id');
@@ -1070,6 +1079,7 @@ export const TOOLS: ToolDef[] = [
       return {
         sheet: sheet.url,
         summary: summarize(rows, sheet.subscriptions, undefined, registered),
+        runway: await runwayNow(sheet),
         rows: rows.sort((x, y) => y.date.localeCompare(x.date)).slice(0, a.limit ?? 50).map((e) => ({ ...e, missing: paperwork(e), foundingCost: isFounding(e, registered) })),
       };
     },

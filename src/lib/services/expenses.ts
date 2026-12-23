@@ -564,3 +564,35 @@ export function expensesCsv(expenses: Expense[], registered: string | null) {
   );
   return "\uFEFF" + [head.join(";"), ...lines].join("\r\n") + "\r\n";
 }
+
+// ---- Runway: how many months the cash lasts at the recent rate of spending
+
+const CASH_KEY = "cash";
+export type Cash = { amount: number; date: string };
+
+export async function cashInBank(): Promise<Cash | null> {
+  const row = await db.setting.findUnique({ where: { key: CASH_KEY } });
+  return row ? (JSON.parse(row.value) as Cash) : null;
+}
+
+export async function setCashInBank(amount: number | null, date = new Date().toISOString().slice(0, 10)) {
+  if (amount === null) return void (await db.setting.deleteMany({ where: { key: CASH_KEY } }));
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("Cash must be a number, 0 or more");
+  const value = JSON.stringify({ amount, date });
+  await db.setting.upsert({ where: { key: CASH_KEY }, update: { value }, create: { key: CASH_KEY, value } });
+}
+
+/**
+ * Monthly burn is the average of the last three full months, or what subscriptions alone cost if
+ * that is more. It knows only what is in the sheet: no income, and salaries only if entered.
+ */
+export function runway(expenses: Pick<Expense, "date" | "amount">[], monthlySubscriptions: number, cash: number, today: string) {
+  const thisMonth = today.slice(0, 7);
+  const from = addMonths(`${thisMonth}-01`, -3).slice(0, 7);
+  const recent = expenses.filter((e) => e.date.slice(0, 7) >= from && e.date.slice(0, 7) < thisMonth);
+  // A sheet younger than three months is averaged over the months it has.
+  const first = recent.map((e) => e.date.slice(0, 7)).sort()[0];
+  const months = first ? [3, 2, 1].filter((n) => addMonths(`${thisMonth}-01`, -n).slice(0, 7) >= first).length : 1;
+  const burn = Math.round(Math.max(recent.reduce((n, e) => n + e.amount, 0) / months, monthlySubscriptions) * 100) / 100;
+  return { burn, months: burn > 0 ? Math.round((cash / burn) * 10) / 10 : null };
+}

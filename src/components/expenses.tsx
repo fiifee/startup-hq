@@ -8,6 +8,7 @@ import {
   deleteSubscriptionAction,
   saveExpenseAction,
   saveSubscriptionAction,
+  setCashAction,
   setRegisteredOnAction,
   setReimbursedAction,
 } from "@/app/actions";
@@ -48,6 +49,43 @@ export function RegisteredOn({ value }: { value: string }) {
       </label>
       <button disabled={pending || v === value} className={btnSecondarySm}>Save</button>
     </form>
+  );
+}
+
+/** Cash typed in from the bank, and how long it lasts at the recent rate of spending. */
+export function Runway({ cash, stale, burn, months }: { cash: { amount: number; date: string } | null; stale: boolean; burn: number; months: number | null }) {
+  const { pending, run } = useAction();
+  const [v, setV] = useState(cash ? String(cash.amount) : "");
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => setCashAction(v.trim() ? amount(v) : null), "Saved");
+        }}
+        className="flex items-center gap-2 text-ink-2"
+      >
+        <label className="flex items-center gap-2">
+          Cash in the bank €
+          <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" className={`${inputCls} w-32 h-8`} />
+        </label>
+        <button disabled={pending || v === (cash ? String(cash.amount) : "")} className={btnSecondarySm}>Save</button>
+      </form>
+      {cash ? (
+        <p className="text-ink-2">
+          {months === null ? (
+            "No spending recorded yet, so no runway to work out."
+          ) : (
+            <>
+              Runway <span className={`font-semibold tabular ${months < 6 ? "text-danger" : "text-ink"}`}>{months} months</span> at {money(burn)} a month
+            </>
+          )}
+          <span className={stale ? "text-warn" : "text-ink-3"}> · balance from {formatDate(cash.date)}{stale ? ", update it" : ""}</span>
+        </p>
+      ) : (
+        <p className="text-ink-3">Enter the balance to see how many months it lasts.</p>
+      )}
+    </div>
   );
 }
 

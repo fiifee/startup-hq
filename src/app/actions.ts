@@ -28,7 +28,7 @@ import { isValidTz, parseWhen } from "@/lib/time";
 import { addAgendaItem, removeAgendaItem, setAgendaItemDone } from "@/lib/services/agenda";
 import { recordDecision, updateDecision } from "@/lib/services/decisions";
 import { readCimit, setCimitItem, setCimitSheet } from "@/lib/services/cimit";
-import { setRegisteredOn, addExpense, addSubscription, createExpenseSheet, deleteExpense, deleteSubscription, updateExpense, updateSubscription, type ExpenseInput, type SubscriptionInput } from "@/lib/services/expenses";
+import { setCashInBank, setRegisteredOn, addExpense, addSubscription, createExpenseSheet, deleteExpense, deleteSubscription, updateExpense, updateSubscription, type ExpenseInput, type SubscriptionInput } from "@/lib/services/expenses";
 import { createFile, fileMeta, linkFile, listFolder, NEW_KINDS, type NewKind, searchDrive, unlinkFile } from "@/lib/services/drive";
 import { setMeetingFormat } from "@/lib/services/format";
 import { extractEvents } from "@/lib/extract-event";
@@ -552,6 +552,11 @@ export async function saveExpenseAction(id: string | null, input: ExpenseInput) 
 export async function setRegisteredOnAction(date: string) {
   await me();
   return attempt(() => setRegisteredOn(date));
+}
+
+export async function setCashAction(amount: number | null) {
+  await me();
+  return attempt(() => setCashInBank(amount));
 }
 
 export async function setReimbursedAction(id: string, reimbursed: boolean) {

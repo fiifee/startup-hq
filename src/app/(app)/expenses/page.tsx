@@ -1,10 +1,11 @@
+import { isRecent } from "@/lib/view";
 import Link from "next/link";
 import { Download, ExternalLink, X } from "lucide-react";
-import { CreateExpenseSheet, ExpenseTable, RegisteredOn, SubscriptionTable } from "@/components/expenses";
+import { CreateExpenseSheet, ExpenseTable, RegisteredOn, SubscriptionTable, Runway } from "@/components/expenses";
 import { AutoRefresh } from "@/components/shell";
 import { cardCls, h1Cls, h2Cls, money } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, type ExpenseSheet } from "@/lib/services/expenses";
+import { CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, type ExpenseSheet, cashInBank, runway } from "@/lib/services/expenses";
 import { listFounders } from "@/lib/services/people";
 
 export const metadata = { title: "Expenses" };
@@ -117,6 +118,8 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
   const registered = await registeredOn();
   const all = summarize(sheet.expenses, sheet.subscriptions, today, registered);
   const owed = all.byPayer.filter((p) => p.owed > 0);
+  const cash = await cashInBank();
+  const left = runway(sheet.expenses, all.monthlySubscriptions, cash?.amount ?? 0, today);
   const inYear = sheet.expenses.filter((e) => year === "all" || e.date.startsWith(year));
   const inYearMissing = inYear.filter((e) => paperwork(e).length).length;
   const rows = inYear
@@ -162,6 +165,8 @@ export default async function ExpensesPage(props: PageProps<"/expenses">) {
           note={owed.length ? owed.map((p) => `${p.name} ${money(p.owed)}`).join(" · ") : "Nobody is out of pocket"}
         />
       </div>
+
+      <Runway cash={cash} stale={!!cash && !isRecent(new Date(cash.date), 35 * 24 * 60)} burn={left.burn} months={left.months} />
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <nav aria-label="Period" className="flex gap-1 p-1 rounded-lg bg-sunken">

@@ -8,7 +8,7 @@ import { book, drive, seedFile } from "./fake-sheets";
 import { human } from "@/lib/actor";
 import { db } from "@/lib/db";
 import { saveDriveConnection, setDriveFolder } from "@/lib/google";
-import { expensesCsv, isFounding, paperwork, setRegisteredOn, addDueCharges, addExpense, addSubscription, createExpenseSheet, deleteExpense, readExpenses, summarize, updateExpense, updateSubscription } from "@/lib/services/expenses";
+import { expensesCsv, runway, isFounding, paperwork, setRegisteredOn, addDueCharges, addExpense, addSubscription, createExpenseSheet, deleteExpense, readExpenses, summarize, updateExpense, updateSubscription } from "@/lib/services/expenses";
 
 async function main() {
   if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Runs against a local database only (DATABASE_URL on localhost).");
@@ -73,6 +73,13 @@ async function main() {
   assert.equal(sum.byPayer.find((p) => p.name === "Claudia")!.owed, Math.round((1.99 + 14.99 + 14.99) * 100) / 100);
   assert.equal(sum.byPayer.find((p) => p.name === "Raiko")!.owed, 0, "reimbursed");
   assert.equal(sum.subscriptions[0].next?.date, "2027-11-29");
+
+  // Runway: the three full months before this one, or the subscriptions if those cost more
+  const paid = [{ date: "2026-09-10", amount: 300 }, { date: "2026-10-10", amount: 200 }, { date: "2026-11-10", amount: 100 }, { date: "2026-12-01", amount: 999 }];
+  assert.deepEqual(runway(paid, 10, 1000, "2026-12-23"), { burn: 200, months: 5 });
+  assert.deepEqual(runway([{ date: "2026-11-10", amount: 100 }], 0, 1000, "2026-12-23"), { burn: 100, months: 10 }, "one month of history");
+  assert.deepEqual(runway([], 0, 1000, "2026-12-23"), { burn: 0, months: null });
+  assert.equal(runway([], 25, 100, "2026-12-23").months, 4);
 
   // A charge someone deleted stays deleted, also when the first charge date is corrected
   await deleteExpense(actor, `${sub.id}-2025-11-29`);

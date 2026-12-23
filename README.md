@@ -44,7 +44,7 @@ flowchart LR
   C & G & M -- "MCP + OAuth 2.1" --> MCP
   H -- "personal token" --> REST
   subgraph HQ["Startup HQ on Vercel"]
-    MCP["/api/mcp"] --> T["62 tools"]
+    MCP["/api/mcp"] --> T["69 tools"]
     REST["/api/v1/tools"] --> T
     UI["Web app"] --> T
     T --> S["Services<br/>every write takes an Actor:<br/>person + agent"]
@@ -58,7 +58,7 @@ flowchart LR
   with its own OAuth 2.1 authorization server (dynamic client registration, PKCE,
   refresh-token rotation). Add the URL as a connector in Claude or ChatGPT, sign in with
   Google, and your assistant works as you. Agents and scripts use personal tokens over a
-  plain REST shim. Every surface uses the same 62 tool definitions.
+  plain REST shim. Every surface uses the same 69 tool definitions.
 - **Everything is attributed.** Every row stores *who* and *which agent*: "Anna" or
   "✦ Anna's ChatGPT". AI work is tinted in its person's colour everywhere it appears.
 - **AI never overwrites a person.** When an AI edits text a human wrote, the edit becomes a
@@ -82,8 +82,12 @@ flowchart LR
 
 - **Tasks** as a list or a drag-and-drop board, grouped by goal, with checklists and
   comments. `@Anna can you check this before Friday?` asks Anna and sets the due date.
-  Chores can repeat (every week, month, quarter or year), and started work nobody has
+  Chores can repeat (every week, month, quarter or year; one round can be skipped), and started work nobody has
   touched in a week says so.
+- **Spare AI capacity.** Hand a task to anyone's AI, sized small to very large. A teammate
+  with usage to spare tells their own assistant "find what needs tokens": it sees what fits
+  what is left on their plan, does it and hands the result back to be checked. Nobody's
+  login is shared and the app runs nothing itself. Setup: [agent/claude-code](agent/claude-code).
 - **Contacts.** Clinics, investors, mentors and partners, each with what you owe them
   next. A due follow-up shows on its owner's Home; "I just spoke to Kati" to your AI is
   enough to record it.
@@ -116,7 +120,7 @@ flowchart LR
 | The app is an MCP server, not an AI client | Consumer AI subscriptions can't be used from third-party apps. Making the app the *tool* lets each person's own assistant do the work, on their plan. |
 | Authorship on every row (person + agent) | "Raiko's Claude changed this" is the minimum a team needs to trust AI edits. It also drives the colouring, suggestions and undo. |
 | AI edits to human text become suggestions | Text a person wrote stays theirs until they accept a change. AI-written text can be edited by anyone. |
-| One tool registry for MCP, REST and the in-app assistant | 62 tools defined once with Zod schemas, so every surface behaves the same. |
+| One tool registry for MCP, REST and the in-app assistant | 69 tools defined once with Zod schemas, so every surface behaves the same. |
 | Proposed → confirmed for inferred items | An agent reading WhatsApp is right most of the time. A wrong item costs one click instead of polluting the board. |
 | Plain Postgres and server actions, no client state library | Three users. The simplest thing that works is a database, server components and revalidation. |
 

@@ -160,7 +160,7 @@ export default async function AiPage() {
         <summary className="px-4 py-3 text-sm cursor-pointer font-medium">Setting it up</summary>
         <div className="px-4 pb-4 border-t border-line pt-3">
           <Markdown className="text-sm">{`- **Connect your AI** to Startup HQ under Settings (Claude, ChatGPT, or a token for Claude Code).
-- **Let it see your usage** (Claude Code): add the status line script in agent/claude-code. It sends only percentages and reset times. Without it, tell your AI roughly how much you have left.
+- **Let it see your usage** (Claude Code): add the status line script in agent/claude-code (Codex: agent/codex), with a token whose AI name is Usage. It sends only percentages and reset times. Without it, tell your AI roughly how much you have left.
 - **On a schedule**: a desktop scheduled task or /loop with the sentence above works on your own machine, with your own login.
 - Each person runs their own AI on their own plan. Nobody's login is shared or stored here, and Startup HQ runs nothing by itself.
 - Sizes are estimates until a few finished runs have been measured.`}</Markdown>

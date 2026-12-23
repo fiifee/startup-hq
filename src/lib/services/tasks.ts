@@ -145,6 +145,8 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
 
   const protectedText = isAI(actor) && !current.textAgent && Object.keys(textChange).length > 0;
   if (!protectedText && Object.keys(textChange).length) Object.assign(data, textChange, by(actor, "text"));
+  // The OK to hand this to an AI was for the wording a person saw.
+  if (isAI(actor) && (data.title !== undefined || data.description !== undefined) && current.aiSize) data.aiApproved = false;
 
   if (patch.status !== undefined && patch.status !== current.status) {
     data.status = patch.status;
@@ -177,7 +179,7 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
       await logActivity(tx, actor, "task", task.id, "updated", describeTaskChange(current, task), before);
       if (data.status === "done" && task.repeat) await addNext(tx, actor, task);
       // Reopened: the round it added goes again, unless someone has already worked on it.
-      else if (data.status && current.status === "done" && (await takeBackNext(tx, task.nextId))) await tx.task.update({ where: { id: task.id }, data: { nextId: null } });
+      else if (data.status && (current.status === "done" || current.status === "dropped") && data.status !== "done" && data.status !== "dropped" && (await takeBackNext(tx, task.nextId))) await tx.task.update({ where: { id: task.id }, data: { nextId: null } });
     }
     return { task, suggestionId };
   });
@@ -198,6 +200,9 @@ async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
       goalId: done.goalId,
       tags: done.tags,
       repeat: done.repeat,
+      aiSize: done.aiSize,
+      aiForId: done.aiForId,
+      aiApproved: done.aiApproved,
       dueDate,
       createdById: done.createdById,
       createdAgent: done.createdAgent,
@@ -207,6 +212,22 @@ async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
   });
   await tx.task.update({ where: { id: done.id }, data: { nextId: next.id } });
   await logActivity(tx, actor, "task", next.id, "created", `Created T-${next.number} "${next.title}" (repeats ${next.repeat})`);
+}
+
+/** "Not this time": drop this round of a repeating task and keep the series going. */
+export async function skipRound(actor: Actor, ref: string | number) {
+  const current = await findTask(ref);
+  if (!current.repeat) throw new Error(`T-${current.number} does not repeat`);
+  if (current.status === "done" || current.status === "dropped") throw new Error(`T-${current.number} is already ${current.status}`);
+  return db.$transaction(async (tx) => {
+    const { assignee: _a, meeting: _m, goal: _g, ...before } = current;
+    void _a; void _m; void _g;
+    const task = await tx.task.update({ where: { id: current.id }, data: { status: "dropped" }, include });
+    await logActivity(tx, actor, "task", task.id, "updated", `Skipped this round of T-${task.number} "${task.title}"`, before);
+    await addNext(tx, actor, task);
+    const next = await tx.task.findUnique({ where: { id: (await tx.task.findUniqueOrThrow({ where: { id: task.id } })).nextId! } });
+    return next!.number;
+  });
 }
 
 /** Remove a next round nobody has touched. True when it is gone. */

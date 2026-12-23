@@ -1,0 +1,199 @@
+/**
+ * The shared queue for spare AI capacity. Startup HQ never runs anything itself and never
+ * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
+ */
+import type { Task } from "@prisma/client";
+import { estimate, isSize, planOf, room, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
+import { by, isAI, type Actor } from "../actor";
+import { db } from "../db";
+import { logActivity } from "./activity";
+import { briefNote, briefStaleness } from "./brief";
+import { findTask, updateTask } from "./tasks";
+import { resolveUser } from "./people";
+
+/** A claim nobody finished is open again after this. */
+const LEASE_MS = 6 * 3_600_000;
+const PRIORITY: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+const include = { assignee: true, goal: { select: { number: true, title: true } }, aiRuns: { orderBy: { startedAt: "desc" as const }, take: 5 } };
+
+export type AiTask = Awaited<ReturnType<typeof aiTasks>>[number];
+
+/** Every open task offered to AI, with where it stands. */
+export async function aiTasks(now = new Date()) {
+  const tasks = await db.task.findMany({ where: { aiSize: { not: "" }, status: { notIn: ["done", "dropped"] } }, include });
+  return tasks
+    .map((t) => {
+      const run = t.aiRuns.find((r) => r.id === t.aiRunId) ?? null;
+      const state = !t.aiApproved
+        ? ("unapproved" as const)
+        : run?.outcome === "submitted"
+          ? ("review" as const)
+          : run && !run.outcome && +now - +run.startedAt < LEASE_MS
+            ? ("running" as const)
+            : t.status === "blocked" || t.status === "proposed"
+              ? ("held" as const)
+              : ("open" as const);
+      return { ...t, run, state };
+    })
+    .sort(
+      (a, b) =>
+        (PRIORITY[a.priority] ?? 2) - (PRIORITY[b.priority] ?? 2) ||
+        +(a.dueDate ?? 8.64e15) - +(b.dueDate ?? 8.64e15) ||
+        a.number - b.number,
+    );
+}
+
+/** Measured cost of each size, from the last fifty runs that could be measured. */
+export async function unitsBySize(): Promise<Record<Size, number>> {
+  const runs = await db.aiRun.findMany({ where: { units: { not: null } }, orderBy: { startedAt: "desc" }, take: 50, select: { units: true, task: { select: { aiSize: true } } } });
+  const of = (s: Size) => unitsFor(s, runs.filter((r) => r.task.aiSize === s).map((r) => r.units!));
+  return { S: of("S"), M: of("M"), L: of("L"), XL: of("XL") };
+}
+
+export const capacities = () => db.aiCapacity.findMany();
+
+/** Offer a task to the queue, or take it back with an empty size. A person's offer is live at once. */
+export async function offerToAI(actor: Actor, ref: string | number, size: string, forWho?: string | null) {
+  if (size && !isSize(size)) throw new Error("Size must be S, M, L or XL");
+  const task = await findTask(ref);
+  if (size && (task.status === "done" || task.status === "dropped")) throw new Error(`T-${task.number} is already ${task.status}`);
+  const aiForId = forWho === undefined ? (size ? task.aiForId : null) : await resolveUser(forWho || null, actor);
+  // An AI may suggest the hand-over; a person says yes. Otherwise text from outside could set AIs to work.
+  const aiApproved = !!size && (!isAI(actor) || (task.aiApproved && task.aiSize === size && task.aiForId === aiForId));
+  await db.$transaction(async (tx) => {
+    await tx.task.update({ where: { id: task.id }, data: { aiSize: size, aiForId, aiApproved, ...(size ? {} : { aiRunId: null }) } });
+    await logActivity(tx, actor, "task", task.id, "commented", size ? `${aiApproved ? "Offered" : "Suggested offering"} T-${task.number} to AI` : `Took T-${task.number} back from AI`);
+  });
+  return { ref: `T-${task.number}`, waitingForOk: !!size && !aiApproved };
+}
+
+export type Report = { plan?: string; keep?: number; fiveHourUsed?: number | null; fiveHourResetsAt?: Date | null; weekUsed?: number | null; weekResetsAt?: Date | null };
+
+/** Remember what a person's subscription has left. */
+export async function reportCapacity(userId: string, r: Report) {
+  for (const v of [r.fiveHourUsed, r.weekUsed, r.keep]) {
+    if (v !== undefined && v !== null && !(v >= 0 && v <= 100)) throw new Error("Percentages run from 0 to 100");
+  }
+  const read = [r.fiveHourUsed, r.weekUsed].some((v) => v !== undefined && v !== null);
+  const data = { ...r, ...(r.plan ? { plan: planOf(r.plan) } : {}), ...(r.keep !== undefined ? { keep: Math.round(r.keep) } : {}), ...(read ? { reportedAt: new Date() } : {}) };
+  return db.aiCapacity.upsert({ where: { userId }, update: data, create: { userId, ...data } });
+}
+
+const me = (actor: Actor) => {
+  if (!actor.userId || !actor.agent) throw new Error("Only a founder's own AI takes work from the queue");
+  return { userId: actor.userId, agent: actor.agent };
+};
+
+/**
+ * Open tasks this person's AI could take, in the order to take them, as many as fit what
+ * they have left. Nothing fits is an answer too.
+ */
+export async function findWork(userId: string, now = new Date()) {
+  const [tasks, capacity, units] = await Promise.all([aiTasks(now), db.aiCapacity.findUnique({ where: { userId } }), unitsBySize()]);
+  const plan = planOf(capacity?.plan);
+  const free = room(capacity, now);
+  let left = free ?? Infinity;
+  const open = tasks.filter((t) => t.state === "open" && (!t.aiForId || t.aiForId === userId));
+  // Work meant for this person's AI comes first.
+  open.sort((a, b) => Number(!a.aiForId) - Number(!b.aiForId));
+  const jobs = open.map((t) => {
+    const cost = units[t.aiSize as Size];
+    const fits = cost <= left;
+    if (fits) left -= cost;
+    return { task: t, units: cost, estimate: estimate(cost, plan).text, fits };
+  });
+  return { plan, free, jobs };
+}
+
+/** Take a task. Two AIs asking at once: one gets it. */
+export async function claimWork(actor: Actor, ref: string | number, now = new Date()) {
+  const { userId, agent } = me(actor);
+  const found = await findTask(ref);
+  const t = (await aiTasks(now)).find((x) => x.id === found.id);
+  if (!t) throw new Error(`T-${found.number} is not offered to AI`);
+  if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet" }[t.state]);
+  if (t.aiForId && t.aiForId !== userId) throw new Error("This one is for another person's AI");
+  const capacity = await db.aiCapacity.findUnique({ where: { userId } });
+  await db.$transaction(async (tx) => {
+    const run = await tx.aiRun.create({ data: { taskId: t.id, userId, agent, plan: planOf(capacity?.plan), ...reading(capacity, planOf(capacity?.plan), now) } });
+    const won = await tx.task.updateMany({ where: { id: t.id, aiRunId: t.aiRunId }, data: { aiRunId: run.id } });
+    if (!won.count) throw new Error("Another AI just took it");
+  });
+  if (t.status !== "doing") await updateTask(actor, t.number, { status: "doing" });
+  return t.number;
+}
+
+/** The usage figure a run is measured against: the five-hour window, or the week on a plan without one. */
+function reading(c: { fiveHourUsed: number | null; fiveHourResetsAt: Date | null; weekUsed: number | null; weekResetsAt: Date | null; reportedAt: Date | null } | null, plan: Plan, now: Date) {
+  // An old figure says nothing about the start of this run.
+  if (!c?.reportedAt || +now - +c.reportedAt > 30 * 60_000) return { startUsed: null, startResets: null };
+  return plan === "ultra" ? { startUsed: c.weekUsed, startResets: c.weekResetsAt } : { startUsed: c.fiveHourUsed, startResets: c.fiveHourResetsAt };
+}
+
+async function myRun(actor: Actor, task: Task) {
+  const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
+  if (!run || run.outcome || run.userId !== actor.userId) throw new Error(`Claim T-${task.number} first`);
+  return run;
+}
+
+/** Hand the result to a person. The task is done only when they accept it. */
+export async function submitWork(actor: Actor, ref: string | number, result: string) {
+  const { userId } = me(actor);
+  const text = result.trim();
+  if (!text) throw new Error("Say what you did and where to find it");
+  const task = await findTask(ref);
+  const run = await myRun(actor, task);
+  const now = new Date();
+  const after = reading(await db.aiCapacity.findUnique({ where: { userId } }), planOf(run.plan), now);
+  const sameWindow = !!run.startResets && +run.startResets === +(after.startResets ?? 0);
+  await db.$transaction(async (tx) => {
+    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: "submitted", endedAt: now, result: text.slice(0, 20_000), units: sameWindow ? unitsBetween(planOf(run.plan), run.startUsed, after.startUsed) : null } });
+    await tx.taskComment.create({ data: { taskId: task.id, body: text.slice(0, 20_000), ...by(actor) } });
+    await logActivity(tx, actor, "task", task.id, "commented", `Finished T-${task.number} for checking: ${text.slice(0, 80)}`);
+  });
+}
+
+/** Give a task back unfinished, saying why. */
+export async function releaseWork(actor: Actor, ref: string | number, why: string) {
+  const task = await findTask(ref);
+  const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
+  if (!run || run.outcome) throw new Error(`Nobody is working on T-${task.number}`);
+  if (isAI(actor) && run.userId !== actor.userId) throw new Error("Another person's AI has this one");
+  await db.$transaction(async (tx) => {
+    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: "released", endedAt: new Date(), result: why.trim().slice(0, 2000) } });
+    await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
+    if (why.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: `Gave this back: ${why.trim().slice(0, 2000)}`, ...by(actor) } });
+  });
+  if (task.status === "doing") await updateTask(actor, task.number, { status: "todo" });
+}
+
+/** A person accepts a result (the task is done) or sends it back into the queue with a note. */
+export async function reviewWork(actor: Actor, ref: string | number, accept: boolean, note = "") {
+  if (isAI(actor)) throw new Error("A person checks AI work");
+  const task = await findTask(ref);
+  const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
+  if (run?.outcome !== "submitted") throw new Error(`T-${task.number} has no result to check`);
+  await db.$transaction(async (tx) => {
+    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: accept ? "accepted" : "sent_back" } });
+    await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
+    if (note.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: note.trim().slice(0, 2000), ...by(actor) } });
+  });
+  // Done adds the next round of a repeating task, offered to AI the same way.
+  await updateTask(actor, task.number, { status: accept ? "done" : "todo" });
+}
+
+/** Whose job it is to check a result: the owner of the task, else whoever added it. */
+export const reviewer = (t: { assigneeId: string | null; createdById: string | null }) => t.assigneeId ?? t.createdById;
+
+/** Upkeep any AI can do with its own tools when the queue is empty. Nothing here needs approval: it only drafts or summarises. */
+export async function upkeep() {
+  const [meetings, brief] = await Promise.all([
+    db.meeting.findMany({ where: { processedAt: null, transcript: { not: "" } }, orderBy: { date: "desc" }, take: 3, select: { id: true, title: true } }),
+    briefNote(),
+  ]);
+  const stale = await briefStaleness(brief.id);
+  return [
+    ...meetings.map((m) => `Summarise the meeting "${m.title}" (get_meeting ${m.id}, then save_meeting_outcome). About a Small job.`),
+    ...(stale.changes.length >= 10 ? [`Bring the company brief up to date: ${stale.changes.length} changes since it was last looked at (get_brief). About a Small job.`] : []),
+  ];
+}

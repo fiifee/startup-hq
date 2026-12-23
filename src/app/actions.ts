@@ -36,12 +36,13 @@ import { extractEvents } from "@/lib/extract-event";
 import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
 import { appendToNote, createNote, deleteBlock, editBlock, moveBlock, toggleChecklistItem, updateNote } from "@/lib/services/notes";
 import { resolveSuggestion } from "@/lib/services/suggestions";
-import { addTaskComment, connectComment, createTask, deleteTask, editTaskComment, pinComment, updateTask, type CommentTarget, type TaskPatch } from "@/lib/services/tasks";
+import { addTaskComment, connectComment, createTask, deleteTask, editTaskComment, pinComment, updateTask, type CommentTarget, type TaskPatch, skipRound } from "@/lib/services/tasks";
 import { answerAsk, cancelAsk, createAsk, markAnswersSeen, type AskTarget } from "@/lib/services/asks";
 import { generateWeeklySummary } from "@/lib/services/weekly";
 import { isTheme } from "@/lib/themes";
 import { resetCalendar } from "@/lib/services/calendar";
 import { draftUpdate } from "@/lib/services/update";
+import { offerToAI, releaseWork, reportCapacity, reviewWork } from "@/lib/services/ai-work";
 import { quickFind } from "@/lib/services/quick-find";
 import { createContact, deleteContact, logContact, updateContact } from "@/lib/services/contacts";
 
@@ -88,6 +89,31 @@ export async function updateTaskAction(ref: string, patch: Omit<TaskPatch, "dueD
   return attempt(async () => {
     await updateTask(actor, ref, { ...rest, ...(due !== undefined ? { dueDate: dateOrNull(due) } : {}) });
   });
+}
+
+export async function skipRoundAction(ref: string) {
+  const { actor } = await me();
+  return attempt(() => skipRound(actor, ref));
+}
+
+export async function offerToAIAction(ref: string, size: string, forId: string) {
+  const { actor } = await me();
+  return attempt(() => offerToAI(actor, ref, size, forId || null));
+}
+
+export async function releaseWorkAction(ref: string) {
+  const { actor } = await me();
+  return attempt(() => releaseWork(actor, ref, ""));
+}
+
+export async function reviewWorkAction(ref: string, accept: boolean, note: string) {
+  const { actor } = await me();
+  return attempt(() => reviewWork(actor, ref, accept, note));
+}
+
+export async function saveAiPlanAction(plan: string, keep: number) {
+  const { user } = await me();
+  return attempt(async () => void (await reportCapacity(user.id, { plan, keep })));
 }
 
 export async function deleteTaskAction(ref: string) {

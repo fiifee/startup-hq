@@ -142,6 +142,12 @@ model Task {
   repeat      String    @default("")
   // The next round this one added, so it is never added twice.
   nextId      String?
+  // Work a teammate's AI may pick up: "" | S | M | L | XL, optionally for one person's AI.
+  // Offered by an AI, it waits for a person's OK (aiApproved). aiRunId is the current attempt.
+  aiSize      String    @default("")
+  aiForId     String?
+  aiApproved  Boolean   @default(false)
+  aiRunId     String?
   tags        String[]
   meetingId   String?
   goalId      String?
@@ -162,6 +168,7 @@ model Task {
   goal     Goal?         @relation(fields: [goalId], references: [id], onDelete: SetNull)
   event    Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
   comments TaskComment[]
+  aiRuns   AiRun[]
 
   @@index([status])
   @@index([goalId])
@@ -478,4 +485,39 @@ model ContactNote {
   contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
   @@index([contactId])
+}
+
+/// One AI's attempt at a task from the shared queue.
+model AiRun {
+  id        String    @id @default(cuid())
+  taskId    String
+  userId    String?
+  agent     String
+  plan      String
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  // "" while working, then submitted | accepted | sent_back | released
+  outcome   String    @default("")
+  result    String    @default("")
+  // Usage when it started, and what it turned out to cost in units (see lib/ai-budget).
+  startUsed   Float?
+  startResets DateTime?
+  units     Int?
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([outcome])
+}
+
+/// What a person's subscription has left, as their own machine last reported it.
+model AiCapacity {
+  userId           String    @id
+  plan             String    @default("pro")
+  // Percent never given away, so their own work is not starved.
+  keep             Int       @default(20)
+  fiveHourUsed     Float?
+  fiveHourResetsAt DateTime?
+  weekUsed         Float?
+  weekResetsAt     DateTime?
+  reportedAt       DateTime?
 }

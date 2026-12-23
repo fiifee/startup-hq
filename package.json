@@ -15,6 +15,7 @@
     "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts",
     "db:restore": "tsx --tsconfig tsconfig.json scripts/restore-backup.ts",
     "test:backup": "tsx --tsconfig tsconfig.json scripts/test-backup.ts",
+    "test:ai-work": "tsx --tsconfig tsconfig.json scripts/test-ai-work.ts",
     "test:guards": "tsx --tsconfig tsconfig.json scripts/test-guards.ts"
   },
   "dependencies": {

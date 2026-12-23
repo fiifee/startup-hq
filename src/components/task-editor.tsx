@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarClock, CalendarDays, CalendarPlus, FolderOpen, Link2, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
-import { commentAction, connectCommentAction, deleteTaskAction, editCommentAction, pinCommentAction, linkDriveAction, unlinkDriveAction, updateTaskAction } from "@/app/actions";
+import { CalendarClock, CalendarDays, CalendarPlus, FolderOpen, Link2, Pencil, Pin, PinOff, SkipForward, Trash2, X } from "lucide-react";
+import { commentAction, connectCommentAction, deleteTaskAction, skipRoundAction, editCommentAction, pinCommentAction, linkDriveAction, unlinkDriveAction, updateTaskAction } from "@/app/actions";
 import { Markdown } from "./markdown";
 import { MentionTextarea } from "./mention-textarea";
 import { shortName } from "@/lib/names";
@@ -23,6 +23,9 @@ type Task = {
   assigneeId: string | null;
   dueDate: Date | null;
   repeat: string;
+  aiSize: string;
+  aiForId: string | null;
+  aiApproved: boolean;
   tags: string[];
   textById: string | null;
   textAgent: string | null;
@@ -130,6 +133,11 @@ export function TaskEditor({ task, founders, goals }: { task: Task; founders: Fo
       <div className="flex items-center gap-2">
         <button disabled={!dirty || pending} className={btnPrimary}>Save</button>
         {dirty && <span className="text-sm text-ink-2">Unsaved changes</span>}
+        {task.repeat && task.status !== "done" && task.status !== "dropped" && (
+          <button type="button" disabled={pending || dirty} title="Drop this one; the next is added" onClick={() => run(() => skipRoundAction(String(task.number)), "Skipped. The next one is added.")} className={btnSecondary}>
+            <SkipForward className="w-4 h-4" /> Skip this one
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

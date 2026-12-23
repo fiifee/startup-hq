@@ -73,11 +73,12 @@ export async function revertActivity(actor: Actor, activityId: string) {
       if (a.action === "created") {
         await tx.task.update({ where: { id: a.entityId }, data: { status: "dropped" } });
       } else {
-        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, ...fields } = before as Record<string, unknown>;
-        void _id; void _n; void _c; void _u; void _x;
+        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, aiRunId: _r, ...fields } = before as Record<string, unknown>;
+        void _id; void _n; void _c; void _u; void _x; void _r;
         const now = await tx.task.findUnique({ where: { id: a.entityId } });
-        // Undoing "done" also takes back the round it added.
-        const clear = now?.status === "done" && fields.status !== "done" && (await takeBackNext(tx, now.nextId));
+        // Undoing "done" or "skip" also takes back the round it added.
+        const closed = (s: unknown) => s === "done" || s === "dropped";
+        const clear = !!now && closed(now.status) && !closed(fields.status) && (await takeBackNext(tx, now.nextId));
         await tx.task.update({
           where: { id: a.entityId },
           data: {

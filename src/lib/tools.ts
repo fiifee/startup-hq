@@ -289,14 +289,14 @@ export const TOOLS: ToolDef[] = [
     description:
       'Use when the user says something like "find what needs tokens" or has capacity to spare. Lists tasks teammates handed to AI that fit what is left on this user\'s plan, each with a rough cost. Pass what you know about their remaining usage.',
     input: {
-      plan: z.enum(["pro", "max", "ultra"]).optional().describe("This user's subscription, if they said"),
       five_hour_used: z.number().min(0).max(100).optional().describe("Percent of the 5-hour window already used, only if you actually know it"),
       week_used: z.number().min(0).max(100).optional().describe("Percent of the weekly limit already used, only if you actually know it"),
     },
     run: async (actor, a) => {
       if (!actor.userId) throw new Error("Connect as a founder to take work");
-      if (a.plan || a.five_hour_used !== undefined || a.week_used !== undefined) {
-        await reportCapacity(actor.userId, { plan: a.plan, fiveHourUsed: a.five_hour_used, weekUsed: a.week_used });
+      // No plan here: assistants guess it, and a guess would overwrite what the person set.
+      if (a.five_hour_used !== undefined || a.week_used !== undefined) {
+        await reportCapacity(actor.userId, { fiveHourUsed: a.five_hour_used, weekUsed: a.week_used });
       }
       const [w, chores, name, own] = await Promise.all([findWork(actor.userId), upkeep(), namer(), ownTasks(actor.userId)]);
       return {
@@ -363,7 +363,7 @@ export const TOOLS: ToolDef[] = [
     title: "Report subscription usage",
     description: "Record what this user's AI subscription has used, so the team can see who has spare capacity. Sent by the Claude Code status line script; times are Unix seconds.",
     input: {
-      plan: z.enum(["pro", "max", "ultra"]).optional(),
+      plan: z.enum(["pro", "max", "ultra"]).optional().describe("Only if the user told you their subscription; never guess"),
       five_hour_used: z.number().min(0).max(100).optional(),
       five_hour_resets_at: z.number().optional(),
       week_used: z.number().min(0).max(100).optional(),

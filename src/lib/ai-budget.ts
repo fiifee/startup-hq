@@ -30,7 +30,7 @@ export function estimate(units: number, plan: Plan) {
   const p = PLANS[plan];
   const percent = p.window === null ? units / (WINDOWS_PER_WEEK * p.week) : units / p.window;
   const of = p.window === null ? "week" : "5-hour window";
-  return { percent: Math.max(1, Math.round(percent)), of, text: `about ${Math.max(1, Math.round(percent))}% of a ${p.label} ${of}` };
+  return { percent: Math.max(1, Math.round(percent)), of, text: `about ${Math.max(1, Math.round(percent))}% of ${p.label === "Ultra" ? "an" : "a"} ${p.label} ${of}` };
 }
 
 export type Reading = {

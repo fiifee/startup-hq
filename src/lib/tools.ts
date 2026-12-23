@@ -24,6 +24,7 @@ import { getMeetingFormat } from "./services/format";
 import { workspaceOverview } from "./services/overview";
 import { actorName, listFounders, userTz } from "./services/people";
 import { searchAll } from "./services/search";
+import { updateFacts } from "./services/update";
 import { listOpenSuggestions } from "./services/suggestions";
 import { addTaskComment, createTask, getTaskDetail, listTasks, updateTask } from "./services/tasks";
 import { addExpense, addSubscription, CATEGORIES, COMPANY, isFounding, paperwork, readExpenses, registeredOn, summarize, updateExpense, updateSubscription } from "./services/expenses";
@@ -238,6 +239,15 @@ export const TOOLS: ToolDef[] = [
   }),
 
   // ---- Company brief
+  def({
+    name: "get_update_facts",
+    title: "Facts for an update",
+    description:
+      "Markdown facts for a mentor, investor or accelerator update: goal progress, what was done and decided, what is next, blockers and spend. Covers the time since the last update note, or since the date given. Write the update from these, keep it short, and save it with create_note or leave it in the chat. Do not invent numbers.",
+    input: { since: date.optional() },
+    readOnly: true,
+    run: async (actor, a) => ({ markdown: await updateFacts(toDate(a.since), new Date(), await userTz(actor.userId)) }),
+  }),
   def({
     name: "get_brief",
     title: "Company brief",
@@ -634,7 +644,7 @@ export const TOOLS: ToolDef[] = [
     name: "list_notes",
     title: "List notes",
     description: "List notes. kind: note (general), meeting (meeting notes), weekly (weekly summaries).",
-    input: { kind: z.enum(["note", "meeting", "weekly"]).optional(), search: z.string().optional(), limit: z.number().int().max(200).optional() },
+    input: { kind: z.enum(["note", "meeting", "weekly", "update"]).optional(), search: z.string().optional(), limit: z.number().int().max(200).optional() },
     readOnly: true,
     run: async (_a, a) =>
       (await listNotes(a)).map((n) => ({ id: n.id, title: n.title, kind: n.kind, pinned: n.pinned, updatedAt: n.updatedAt, meetingId: n.meeting?.id ?? null })),

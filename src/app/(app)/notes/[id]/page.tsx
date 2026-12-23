@@ -10,6 +10,7 @@ import { cardCls, formatDate, h2Cls } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listAsks } from "@/lib/services/asks";
+import { CopyButton } from "@/components/settings";
 import { getNote } from "@/lib/services/notes";
 import { listFounders } from "@/lib/services/people";
 import { feedItems } from "@/lib/view";
@@ -43,12 +44,15 @@ export default async function NotePage(props: PageProps<"/notes/[id]">) {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-2 text-sm text-ink-2 flex-wrap">
-        <Link href={`/docs${note.kind === "weekly" ? "?kind=weekly" : ""}`} className="hover:text-ink">{note.kind === "weekly" ? "Weekly" : "Notes"}</Link>
+        <Link href={`/docs${note.kind === "note" ? "" : `?kind=${note.kind}`}`} className="hover:text-ink">{note.kind === "weekly" ? "Weekly" : note.kind === "update" ? "Updates" : "Notes"}</Link>
         <span>/</span>
         <span className="inline-flex items-center gap-1.5">
           by <Byline founders={founders} byId={note.createdById} agent={note.createdAgent} size="xs" /> · {formatDate(note.createdAt)}
         </span>
-        <span className="ml-auto"><NoteActions noteId={note.id} pinned={note.pinned} /></span>
+        <span className="ml-auto flex items-center gap-1">
+          {note.kind === "update" && <CopyButton text={note.blocks.map((b) => b.content).join("\n\n")} label="Copy to send" />}
+          <NoteActions noteId={note.id} pinned={note.pinned} />
+        </span>
       </div>
       <NoteTitle noteId={note.id} title={note.title} />
       <BlockEditor

@@ -40,6 +40,7 @@ import { answerAsk, cancelAsk, createAsk, markAnswersSeen, type AskTarget } from
 import { generateWeeklySummary } from "@/lib/services/weekly";
 import { isTheme } from "@/lib/themes";
 import { resetCalendar } from "@/lib/services/calendar";
+import { draftUpdate } from "@/lib/services/update";
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -290,6 +291,12 @@ export async function toggleChecklistAction(blockId: string, index: number) {
 export async function createNoteAction(formData: FormData) {
   const { actor } = await me();
   const note = await createNote(actor, { title: String(formData.get("title") ?? "") || "Untitled" });
+  redirect(`/notes/${note.id}`);
+}
+
+export async function draftUpdateAction() {
+  const { user, actor } = await me();
+  const note = await draftUpdate(actor, user.timezone);
   redirect(`/notes/${note.id}`);
 }
 

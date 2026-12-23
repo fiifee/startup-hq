@@ -3,7 +3,7 @@ import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity, type Tx } from "./activity";
 
-export const NOTE_KINDS = ["note", "meeting", "weekly"] as const;
+export const NOTE_KINDS = ["note", "meeting", "weekly", "update"] as const;
 
 /**
  * Split markdown into paragraph-sized blocks on blank lines, keeping fenced code

@@ -16,6 +16,7 @@ import { createNote, updateNote } from "@/lib/services/notes";
 import { sinceLastVisit } from "@/lib/services/since";
 import { resolveSuggestion } from "@/lib/services/suggestions";
 import { createTask, updateTask } from "@/lib/services/tasks";
+import { draftUpdate, updateFacts } from "@/lib/services/update";
 
 const last = (entityId: string) => db.activity.findFirstOrThrow({ where: { entityId, action: "updated" }, orderBy: { createdAt: "desc" } });
 
@@ -96,6 +97,16 @@ async function main() {
   assert.ok(soon.changes.some((c) => c.entityId === theirs.id));
   assert.ok(!soon.changes.some((c) => c.entityId === mine.id));
   assert.equal((await sinceLastVisit(me, new Date(+t0 + 3 * 3_600_000))).since.getTime(), +t0 + 10 * 60_000);
+
+  // An update draft covers what was done since the previous one, and carries no task numbers.
+  const shipped = await createTask(person, { title: "guard: shipped", status: "done" });
+  const draft = await draftUpdate(person, "Europe/Tallinn");
+  const body = (await db.block.findMany({ where: { noteId: draft.id } })).map((b) => b.content).join("\n");
+  assert.match(body, /guard: shipped/);
+  assert.doesNotMatch(body, /\bT-\d/);
+  assert.doesNotMatch(await updateFacts(), /guard: shipped/, "the next one starts after this one");
+  await db.note.delete({ where: { id: draft.id } });
+  await db.task.delete({ where: { id: shipped.id } });
 
   console.log("ok");
 }

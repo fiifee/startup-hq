@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { File as FileIcon, FileSpreadsheet, FileText, Folder, Pin, Presentation } from "lucide-react";
-import { createNoteAction } from "@/app/actions";
+import { createNoteAction, draftUpdateAction } from "@/app/actions";
+import { SubmitButton } from "@/components/submit-button";
 import { Byline } from "@/components/people";
 import { FolderPicker } from "@/components/settings";
-import { btnPrimary, cardCls, formatDate, h1Cls, h2Cls, inputCls, relative } from "@/components/ui";
+import { btnPrimary, btnSecondary, cardCls, formatDate, h1Cls, h2Cls, inputCls, relative } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { driveStatus, googleConfigured } from "@/lib/google";
 import { listFolder, searchDrive, type DriveFile } from "@/lib/services/drive";
@@ -16,6 +17,7 @@ const TABS = [
   { key: "", label: "All" },
   { key: "note", label: "Notes" },
   { key: "weekly", label: "Weekly summaries" },
+  { key: "update", label: "Updates" },
   { key: "drive", label: "Drive" },
 ];
 
@@ -40,7 +42,7 @@ export default async function DocsPage(props: PageProps<"/docs">) {
 
   const [founders, drive] = await Promise.all([listFounders(), driveStatus()]);
   const notes = showNotes
-    ? (await listNotes({ kind: kind || undefined, search: q || undefined, limit: 200 })).filter((n) => (kind ? true : n.kind === "note" || n.kind === "weekly"))
+    ? (await listNotes({ kind: kind || undefined, search: q || undefined, limit: 200 })).filter((n) => (kind ? true : n.kind !== "meeting"))
     : [];
 
   let files: DriveFile[] = [];
@@ -61,6 +63,12 @@ export default async function DocsPage(props: PageProps<"/docs">) {
         <input name="title" placeholder="New note title" aria-label="New note title" className={inputCls} />
         <button className={btnPrimary}>Create note</button>
       </form>
+      {(kind === "" || kind === "update") && (
+        <form action={draftUpdateAction} className="flex flex-wrap items-center gap-3">
+          <SubmitButton className={btnSecondary}>Draft an update</SubmitButton>
+          <p className="text-sm text-ink-2">For a mentor or investor: progress, decisions, next steps and asks since the last one.</p>
+        </form>
+      )}
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="flex gap-1 p-1 rounded-lg bg-sunken overflow-x-auto">
           {TABS.map((t) => (
@@ -87,7 +95,7 @@ export default async function DocsPage(props: PageProps<"/docs">) {
                   <span className="flex-1 min-w-0">
                     <span className="block truncate font-medium">{n.title}</span>
                     <span className="text-xs text-ink-3">
-                      {n.kind === "weekly" ? "Weekly summary · " : n.kind === "meeting" ? "Meeting · " : ""}updated {relative(n.updatedAt)}
+                      {n.kind === "weekly" ? "Weekly summary · " : n.kind === "update" ? "Update · " : n.kind === "meeting" ? "Meeting · " : ""}updated {relative(n.updatedAt)}
                     </span>
                   </span>
                   <Byline founders={founders} byId={n.createdById} agent={n.createdAgent} size="xs" />

@@ -1340,7 +1340,7 @@ export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 
 export async function runTool(actor: Actor, name: string, args: unknown) {
   // The status line's token sits where the AI's commands can read it, so it can do nothing else.
-  if (actor.agent === USAGE_ONLY && name !== "report_ai_capacity") throw new Error("This token can only report AI usage");
+  if (actor.agent?.toLowerCase() === USAGE_ONLY.toLowerCase() && name !== "report_ai_capacity") throw new Error("This token can only report AI usage");
   const tool = TOOL_MAP.get(name);
   if (!tool) throw new Error(`Unknown tool: ${name}`);
   const parsed = tool.input.safeParse(args ?? {});

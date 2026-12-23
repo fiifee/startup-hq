@@ -93,3 +93,9 @@ export function expiring(r: Reading | null, now = new Date()) {
   const unused = 100 - r.weekUsed;
   return hours <= 48 && unused >= 30 ? { unused: Math.round(unused), hours: Math.round(hours) } : null;
 }
+
+/** A claim nobody finished is open again after this. */
+const LEASE_MS = 6 * 3_600_000;
+
+/** Claimed and not yet given up on. */
+export const isLive = (run: { outcome: string; startedAt: Date }, now = new Date()) => !run.outcome && +now - +run.startedAt < LEASE_MS;

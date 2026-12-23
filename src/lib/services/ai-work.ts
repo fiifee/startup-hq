@@ -3,40 +3,41 @@
  * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
  */
 import type { Prisma, Task } from "@prisma/client";
-import { estimate, isSize, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
+import { estimate, isLive, isSize, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity } from "./activity";
 import { briefNote, briefStaleness } from "./brief";
-import { findTask, updateTask } from "./tasks";
+import { findTask, personCloses, updateTask } from "./tasks";
 import { resolveUser } from "./people";
 
 /** A repeating task is offered this long before it is due, not the moment the last round is accepted. */
 const LEAD_MS = 2 * 86_400_000;
-/** A claim nobody finished is open again after this. */
-const LEASE_MS = 6 * 3_600_000;
 const PRIORITY: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 const include = {
   assignee: true,
   goal: { select: { number: true, title: true } },
   aiRuns: { orderBy: { startedAt: "desc" as const }, take: 5 },
-  comments: { where: { agent: null }, orderBy: { createdAt: "desc" as const }, take: 1 },
 };
-
-/** Claimed and not yet given up on. */
-export const isLive = (run: { outcome: string; startedAt: Date }, now = new Date()) => !run.outcome && +now - +run.startedAt < LEASE_MS;
 
 export type AiTask = Awaited<ReturnType<typeof aiTasks>>[number];
 
 /** Every open task offered to AI, with where it stands. */
 export async function aiTasks(now = new Date()) {
   const tasks = await db.task.findMany({ where: { aiSize: { not: "" }, status: { notIn: ["done", "dropped"] } }, include });
+  // What people (not AIs) have done since a task was given back needing one.
+  const blocked = tasks.filter((t) => t.aiRuns[0]?.outcome === "blocked");
+  const answers = blocked.length
+    ? await db.activity.findMany({ where: { agent: null, entityType: "task", entityId: { in: blocked.map((t) => t.id) } }, select: { entityId: true, createdAt: true } })
+    : [];
+  const comments = blocked.length ? await db.taskComment.findMany({ where: { agent: null, taskId: { in: blocked.map((t) => t.id) } }, select: { taskId: true, createdAt: true } }) : [];
   return tasks
     .map((t) => {
       const run = t.aiRuns.find((r) => r.id === t.aiRunId) ?? null;
       // An AI gave it back needing a person, and nobody has answered or edited the task since.
       const last = t.aiRuns[0];
-      const stuck = last?.outcome === "blocked" && last.endedAt && +t.updatedAt <= +last.endedAt && +(t.comments[0]?.createdAt ?? 0) <= +last.endedAt ? last.result : null;
+      const answered = (at: Date) => answers.some((a) => a.entityId === t.id && a.createdAt > at) || comments.some((c) => c.taskId === t.id && c.createdAt > at);
+      const stuck = last?.outcome === "blocked" && last.endedAt && !answered(last.endedAt) ? last.result : null;
       const state = !t.aiApproved
         ? ("unapproved" as const)
         : run?.outcome === "submitted"
@@ -76,6 +77,7 @@ export async function offerToAI(actor: Actor, ref: string | number, size: string
   if (size && (task.status === "done" || task.status === "dropped")) throw new Error(`T-${task.number} is already ${task.status}`);
   // `seen` is the task as the person's page showed it: their OK is for that text.
   if (size && seen && task.updatedAt.toISOString() !== seen) throw new Error("The task changed since you opened it. Read it again, then OK it.");
+  if (!size) await personCloses(actor, task);
   const aiForId = forWho === undefined ? (size ? task.aiForId : null) : await resolveUser(forWho || null, actor);
   // An AI may suggest the hand-over; a person says yes. Otherwise text from outside could set AIs to work.
   const aiApproved = !!size && (!isAI(actor) || (task.aiApproved && task.aiSize === size && task.aiForId === aiForId));

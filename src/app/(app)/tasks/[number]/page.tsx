@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { handOverFacts, isLive } from "@/lib/services/ai-work";
+import { isLive } from "@/lib/ai-budget";
+import { handOverFacts } from "@/lib/services/ai-work";
 import { Markdown } from "@/components/markdown";
 import { GiveToAI, ReviewButtons } from "@/components/ai-work";
 import { notFound } from "next/navigation";

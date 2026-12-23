@@ -142,7 +142,11 @@ async function main() {
     await releaseWork(runner, stuck.number, "need the DNS login", true);
     assert.equal((await get(stuck.id)).state, "stuck");
     assert.equal(await previousAttempt(stuck.id), "need the DNS login");
-    await addTaskComment(asker, stuck.number, "it is in the vault");
+    // An AI touching the task does not lift the hold
+  await addTaskComment(runner, stuck.number, "me again");
+  await updateTask(runner, stuck.number, { priority: "low" });
+  assert.equal((await get(stuck.id)).state, "stuck");
+  await addTaskComment(asker, stuck.number, "it is in the vault");
     assert.equal((await get(stuck.id)).state, "open");
 
     // Undoing Accept brings the result back; a waiting result cannot be skipped away
@@ -156,12 +160,20 @@ async function main() {
     await revertActivity(asker, done.id);
     assert.equal((await get(undo.id)).state, "review");
 
-    // An AI cannot close its own work; a person ticking it done accepts it
+    const skippy = await createTask(asker, { title: "aiq: skippy", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
+  await offerToAI(asker, skippy.number, "S");
+  await claimWork(runner, skippy.number);
+  await assert.rejects(skipRound(runner, skippy.number), /person has to check/);
+  await assert.rejects(runTool(ai(users[1].id, "usage"), "list_tasks", {}), /only report/);
+
+  // An AI cannot close its own work; a person ticking it done accepts it
     const tick = await createTask(asker, { title: "aiq: tick" });
     await offerToAI(asker, tick.number, "S");
     await claimWork(runner, tick.number);
     await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
-    await submitWork(runner, tick.number, "result");
+    await assert.rejects(offerToAI(runner, tick.number, ""), /person has to check/);
+  await submitWork(runner, tick.number, "result");
+  await assert.rejects(offerToAI(runner, tick.number, ""), /person has to check/);
     await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
     await updateTask(asker, tick.number, { status: "done" });
     assert.equal(await db.aiRun.count({ where: { taskId: tick.id, outcome: "accepted" } }), 1);

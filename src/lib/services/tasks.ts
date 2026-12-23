@@ -1,4 +1,5 @@
 import type { Task } from "@prisma/client";
+import { isLive } from "../ai-budget";
 import { nextDue, REPEATS } from "../time";
 import type { Prisma } from "@prisma/client";
 import { by, isAI, type Actor } from "../actor";
@@ -167,11 +168,9 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
   const stretched = data.title !== undefined || data.description !== undefined || (!!data.repeat && data.repeat !== current.repeat) || (closed && data.status !== undefined);
   if (isAI(actor) && current.aiSize && stretched) data.aiApproved = false;
 
-  // An AI's result is closed by a person, never by the AI that made it or another one.
-  const closing = data.status === "done" || data.status === "dropped";
-  if (closing && isAI(actor) && current.aiRunId && (await db.aiRun.count({ where: { id: current.aiRunId, OR: [{ outcome: "submitted" }, { outcome: "", userId: actor.userId }] } }))) {
-    throw new Error(`T-${current.number} has AI work a person has to check. Use submit_ai_work and leave closing it to them.`);
-  }
+  if (data.status === "done" || data.status === "dropped") await personCloses(actor, current);
+  // Reopened after an accepted result: that review is over, and undoing a later "done" must not revive it.
+  if (closed && data.status && data.status !== "done" && data.status !== "dropped" && current.aiRunId && (await db.aiRun.count({ where: { id: current.aiRunId, outcome: "accepted" } }))) data.aiRunId = null;
 
   return db.$transaction(async (tx) => {
     let suggestionId: string | null = null;
@@ -189,13 +188,20 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
       task = await tx.task.update({ where: { id: current.id }, data, include });
       await logActivity(tx, actor, "task", task.id, "updated", describeTaskChange(current, task), before);
       // Ticked done with a result waiting: that is accepting it.
-      if (data.status === "done" && current.aiRunId) await tx.aiRun.updateMany({ where: { id: current.aiRunId, outcome: "submitted" }, data: { outcome: "accepted" } });
+      if (data.status === "done" && !isAI(actor) && current.aiRunId) await tx.aiRun.updateMany({ where: { id: current.aiRunId, outcome: "submitted" }, data: { outcome: "accepted" } });
       if (data.status === "done" && task.repeat) await addNext(tx, actor, task);
       // Reopened: the round it added goes again, unless someone has already worked on it.
       else if (data.status && (current.status === "done" || current.status === "dropped") && data.status !== "done" && data.status !== "dropped" && (await takeBackNext(tx, task.nextId))) await tx.task.update({ where: { id: task.id }, data: { nextId: null } });
     }
     return { task, suggestionId };
   });
+}
+
+/** AI work in hand or waiting for review is closed, dropped or withdrawn by a person only. */
+export async function personCloses(actor: Actor, task: { number: number; aiRunId: string | null }) {
+  if (!isAI(actor) || !task.aiRunId) return;
+  const run = await db.aiRun.findUnique({ where: { id: task.aiRunId } });
+  if (run && (run.outcome === "submitted" || isLive(run))) throw new Error(`T-${task.number} has AI work a person has to check. Use submit_ai_work and leave closing it to them.`);
 }
 
 /** The next round of a repeating chore. */
@@ -235,6 +241,7 @@ export async function skipRound(actor: Actor, ref: string | number) {
   if (current.aiRunId && (await db.aiRun.count({ where: { id: current.aiRunId, outcome: "submitted" } }))) {
     throw new Error(`An AI result on T-${current.number} is waiting: accept it or send it back first`);
   }
+  await personCloses(actor, current);
   return db.$transaction(async (tx) => {
     const { assignee: _a, meeting: _m, goal: _g, ...before } = current;
     void _a; void _m; void _g;

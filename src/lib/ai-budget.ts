@@ -71,6 +71,8 @@ export function room(r: Reading | null, now = new Date()): number | null {
 }
 
 /** What a run really cost, from two readings of the same window. Null when they can't be compared. */
+// shortcut: readings are whole percents up to two minutes old and include the person's own use,
+// so small jobs often go unmeasured; report at claim and submit from the runner if sizes drift.
 export function unitsBetween(plan: Plan, before: number | null, after: number | null) {
   if (before === null || after === null || after <= before) return null;
   const p = PLANS[plan];

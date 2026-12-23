@@ -16,10 +16,11 @@ export function GiveToAI({ taskRef, size, forId, approved, seen, founders, facts
   const save = (s: string, who: string) => run(() => offerToAIAction(taskRef, s, who, seen), s ? "In the AI queue" : "Taken out of the AI queue");
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Bot className="w-4 h-4 text-ink-3" aria-hidden />
-      <label className="flex items-center gap-2">
-        Give to AI
-        <select value={size} disabled={pending} onChange={(e) => save(e.target.value, forId ?? "")} className={`${selectCls} h-8`}>
+      <label className="flex items-center gap-2 max-w-full">
+        <span className="shrink-0 inline-flex items-center gap-1.5">
+          <Bot className="w-4 h-4 text-ink-3" aria-hidden /> Give to AI
+        </span>
+        <select value={size} disabled={pending} onChange={(e) => save(e.target.value, forId ?? "")} className={`${selectCls} h-8 min-w-0`}>
           <option value="">No</option>
           {Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}: {v.hint}</option>)}
         </select>

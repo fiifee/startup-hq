@@ -105,7 +105,8 @@ function Block({ block, founders, first, last }: { block: BlockView; founders: F
             setEditing(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            // Enter on a link inside the block follows the link.
+            if (e.key === "Enter" && e.target === e.currentTarget) {
               e.preventDefault();
               setDraft(block.content);
               setEditing(true);

@@ -148,6 +148,8 @@ export function DrivePicker({ target = {}, linked, defaultName, onClose, onPick 
           <span className="sr-only">Search Drive</span>
           <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
           <input
+            // The picker sits inside the expense form: Enter here must not save it.
+            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search Drive…"

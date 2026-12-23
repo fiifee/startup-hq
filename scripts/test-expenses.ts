@@ -50,6 +50,13 @@ async function main() {
   assert.equal(s.expenses.find((e) => e.id === typed.id)!.amount, 14);
   assert.equal(s.expenses.find((e) => e.id === b.id)!.amount, 10);
 
+  // Several at once all survive, and typed text is not turned into numbers or dates.
+  const many = await Promise.all([1, 2, 3].map((n) => addExpense(actor, { date: "2026-12-02", what: `1/${n}`, amount: n, invoiceNo: "000123" })));
+  const saved = (await readExpenses())!.expenses.filter((e) => many.some((m) => m.id === e.id));
+  assert.deepEqual(saved.map((e) => [e.what, e.invoiceNo]).sort(), [["1/1", "000123"], ["1/2", "000123"], ["1/3", "000123"]]);
+  await Promise.all(many.map((m) => deleteExpense(actor, m.id)));
+  assert.equal((await readExpenses())!.expenses.length, 3);
+
   // Domain: €1.99 the first year, €14.99 after; charges since the first are added at once
   const sub = await addSubscription(actor, { what: "iamos.ee domain", every: "yearly", firstCharge: "2025-11-29", price: 14.99, introPrice: 1.99, paidBy: "Claudia" });
   assert.equal(sub.regularFrom, "2026-11-29", "intro covers the first charge by default");
@@ -59,6 +66,10 @@ async function main() {
   assert.equal(await addDueCharges(), 0, "running again adds nothing");
   assert.equal(await addDueCharges("2027-11-29"), 1, "next year's charge on its day");
   assert.equal((await readExpenses())!.expenses.find((e) => e.id === `${sub.id}-2027-11-29`)!.amount, 14.99);
+
+  // An intro price switched on later, with the date left empty, covers the first charge only.
+  await updateSubscription(actor, sub.id, { regularFrom: "", introPrice: 1.99 });
+  assert.equal((await readExpenses())!.subscriptions[0].regularFrom, "2026-11-29");
 
   // Ending a subscription stops charges
   await updateSubscription(actor, sub.id, { ends: "2028-01-01" });

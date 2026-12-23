@@ -234,6 +234,18 @@ export async function readExpenses(): Promise<ExpenseSheet | null> {
 
 const newId = () => randomUUID().slice(0, 8);
 
+/**
+ * One write at a time: each reads where the rows are and then writes there, so two at once
+ * (three receipts added in one AI step) would land on the same row or delete a neighbour.
+ * shortcut: holds within one server instance; use the Sheets append call if that stops being enough.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
+
 async function writeCells(id: string, data: { range: string; value: unknown }[]) {
   if (!data.length) return;
   await driveFetch(`${SHEETS}/${encodeURIComponent(id)}/values:batchUpdate`, {
@@ -245,9 +257,10 @@ async function writeCells(id: string, data: { range: string; value: unknown }[])
 
 /**
  * A value as the sheet should receive it: dates as ISO text (Sheets reads it as a date),
- * nulls as empty, and text that would start a formula kept as text.
+ * nulls as empty. Text people typed stays text: an invoice "000123" or "1/2026" is not a number or date.
  */
-const out = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" && /^[=+\-@]/.test(v) ? `'${v}` : v);
+const TYPED = new Set(["what", "why", "vendor", "invoiceNo"]);
+const out = (v: unknown, key: string) => (v === null || v === undefined ? "" : typeof v === "string" && v && (TYPED.has(key) || /^[=+\-@]/.test(v)) ? `'${v}` : v);
 
 /** Old sheets lack newer columns: add the header of each column about to be written, at the end of the header row. */
 async function addMissingHeaders<T extends Tab>(id: string, tab: T, headers: string[], at: Record<Field<T>, number>, keys: string[]) {
@@ -272,7 +285,7 @@ async function appendRows<T extends Tab>(id: string, tab: T, rows: Partial<Recor
   const width = Math.max(...Object.values<number>(at)) + 1;
   const values = rows.map((r) => {
     const line: unknown[] = Array(width).fill("");
-    for (const [k, v] of Object.entries(r)) if (at[k as Field<T>] >= 0) line[at[k as Field<T>]] = out(v);
+    for (const [k, v] of Object.entries(r)) if (at[k as Field<T>] >= 0) line[at[k as Field<T>]] = out(v, k);
     return line;
   });
   // Written below the last row in use, so a gap or a total row people added does not catch new rows.
@@ -295,17 +308,17 @@ async function locate<T extends Tab>(tab: T, rowId: string) {
   return { id, row: row as T extends "Expenses" ? Expense & { row: number } : Subscription & { row: number }, at: p.at[tab] as Record<Field<T>, number>, headers: raw[tab].headers };
 }
 
-async function updateRow<T extends Tab>(tab: T, rowId: string, patch: Partial<Record<Field<T>, unknown>>) {
+const updateRow = <T extends Tab>(tab: T, rowId: string, patch: Partial<Record<Field<T>, unknown>>) => locked(async () => {
   const { id, row, at, headers } = await locate(tab, rowId);
   await addMissingHeaders(id, tab, headers, at, filled(patch));
   const data = Object.entries(patch)
     .filter(([k, v]) => v !== undefined && at[k as Field<T>] >= 0 && k !== "id")
-    .map(([k, v]) => ({ range: `'${tab}'!${column(at[k as Field<T>])}${row.row}`, value: out(v) }));
+    .map(([k, v]) => ({ range: `'${tab}'!${column(at[k as Field<T>])}${row.row}`, value: out(v, k) }));
   await writeCells(id, data);
   return row;
-}
+});
 
-async function deleteRow<T extends Tab>(tab: T, rowId: string) {
+const deleteRow = <T extends Tab>(tab: T, rowId: string) => locked(async () => {
   const { id, row } = await locate(tab, rowId);
   const res = await driveFetch(`${SHEETS}/${encodeURIComponent(id)}?fields=sheets.properties(sheetId,title)`);
   const { sheets }: { sheets: { properties: { sheetId: number; title: string } }[] } = await res.json();
@@ -317,7 +330,7 @@ async function deleteRow<T extends Tab>(tab: T, rowId: string) {
     body: JSON.stringify({ requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: row.row - 1, endIndex: row.row } } }] }),
   });
   return row;
-}
+});
 
 async function addedBy(actor: Actor) {
   return actorName(await listFounders(), actor.userId, actor.agent);
@@ -372,7 +385,7 @@ export async function addExpense(actor: Actor, input: ExpenseInput) {
   if (!id) throw new Error("No expenses sheet yet. Create it on the Expenses page.");
   if (input.receipt) input = { ...input, receipt: await filedReceipt(actor, { ...input, receipt: input.receipt }) };
   const row = { id: newId(), ...input, what: input.what.trim(), category: input.category || "Other", paidBy: input.paidBy || COMPANY, reimbursed: input.reimbursed ?? false, addedBy: await addedBy(actor) };
-  await appendRows(id, "Expenses", [row]);
+  await locked(() => appendRows(id, "Expenses", [row]));
   await log(actor, row.id, "created", `Added expense "${row.what}" ${eur(input.amount)}`);
   return row;
 }
@@ -419,7 +432,7 @@ export async function addSubscription(actor: Actor, input: SubscriptionInput) {
     id: newId(), ...input, what: input.what.trim(), category: input.category || "Software & subscriptions", paidBy: input.paidBy || COMPANY,
     introPrice: intro, regularFrom: intro === null ? null : input.regularFrom || defaultRegularFrom(input), addedBy: await addedBy(actor),
   };
-  await appendRows(id, "Subscriptions", [row]);
+  await locked(() => appendRows(id, "Subscriptions", [row]));
   await log(actor, row.id, "created", `Added subscription "${row.what}" ${eur(input.price)} ${input.every}`);
   await addDueCharges();
   return row;
@@ -427,6 +440,13 @@ export async function addSubscription(actor: Actor, input: SubscriptionInput) {
 
 export async function updateSubscription(actor: Actor, rowId: string, patch: Partial<SubscriptionInput>) {
   checkSub(patch);
+  // Ticking "Discounted at first" without a date means the same as when adding: the first charge only.
+  if (patch.introPrice != null && !patch.regularFrom) {
+    const cur = (await locate("Subscriptions", rowId)).row;
+    if (patch.regularFrom !== undefined || !cur.regularFrom) {
+      patch = { ...patch, regularFrom: defaultRegularFrom({ firstCharge: patch.firstCharge ?? cur.firstCharge, every: patch.every ?? cur.every }) };
+    }
+  }
   const row = await updateRow("Subscriptions", rowId, patch);
   await log(actor, rowId, "updated", patch.ends ? `Ended subscription "${row.what}" on ${patch.ends}` : `Updated subscription "${patch.what ?? row.what}"`);
   await addDueCharges();
@@ -441,10 +461,8 @@ export async function deleteSubscription(actor: Actor, rowId: string) {
  * Adds every subscription charge that is due by today and not in Expenses yet, at
  * the price that applies on its date. A charge's ID is fixed (subscription + date),
  * so running this again never adds it twice.
- * shortcut: two runs in the same second could both add a charge; only the daily cron
- * and saving a subscription call this. Use a lock if it ever runs on page loads.
  */
-export async function addDueCharges(today = new Date().toISOString().slice(0, 10)) {
+export const addDueCharges = (today = new Date().toISOString().slice(0, 10)) => locked(async () => {
   const id = await expenseSheetId();
   if (!id) return 0;
   const raw = await readRaw(id);
@@ -472,7 +490,7 @@ export async function addDueCharges(today = new Date().toISOString().slice(0, 10
     await db.setting.upsert({ where: { key: chargedKey(s.id) }, update: { value }, create: { key: chargedKey(s.id), value } });
   }
   return rows.length;
-}
+});
 
 // ---- Creating the sheet
 

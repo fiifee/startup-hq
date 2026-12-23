@@ -47,7 +47,11 @@ const date = z
   .regex(/^\d{4}-\d{2}-\d{2}/, "Use YYYY-MM-DD")
   .describe("Date as YYYY-MM-DD");
 const toDate = (s: unknown) => (typeof s === "string" && s ? new Date(s) : undefined);
-const USAGE_ONLY = "Usage";
+// Tokens that sit where an AI's commands might read them, limited by the AI name they were made with.
+const LIMITED: Record<string, string[]> = {
+  usage: ["report_ai_capacity"],
+  "claude loop": ["find_ai_work", "claim_ai_work", "submit_ai_work", "release_ai_work", "report_ai_capacity", "get_task", "get_brief", "search"],
+};
 const AI_WORK_RULES = [
   "claim_ai_work before starting, so nobody else does the same job.",
   "Work towards the task's goal only; stop when it is met. No extras, no side quests.",
@@ -313,7 +317,7 @@ export const TOOLS: ToolDef[] = [
           forYouOnly: !!j.task.aiForId,
         })),
         upkeep: chores,
-        ...(w.inProgress.length ? { unfinished: w.inProgress.map((t) => `T-${t.number} ${t.title}: yours from earlier, claim_ai_work to carry on or release_ai_work`) } : {}),
+        ...(w.inProgress.length ? { unfinished: w.inProgress.map((t) => `T-${t.number} ${t.title}: yours from earlier, claim_ai_work with resume to carry on, or release_ai_work`) } : {}),
         // Only worth mentioning when the queue has nothing; these need the user's yes first.
         ...(w.jobs.some((j) => j.fits) ? {} : { yourOwnOpenTasks: own.map((t) => `T-${t.number} ${t.title}`), ownTasksRule: "Not in the queue: ask the user before starting any of these, and suggest offer_task_to_ai for the ones an AI can do." }),
         how: AI_WORK_RULES,
@@ -324,9 +328,9 @@ export const TOOLS: ToolDef[] = [
     name: "claim_ai_work",
     title: "Take an AI task",
     description: "Take a task from the queue before working on it, so no other AI does it too. Returns the whole task.",
-    input: { task: taskRef },
+    input: { task: taskRef, resume: z.boolean().optional().describe("Carry on with a task you claimed earlier and never finished") },
     run: async (actor, a) => {
-      const num = await claimWork(actor, a.task);
+      const num = await claimWork(actor, a.task, new Date(), a.resume);
       const t = await getTaskDetail(num);
       // Only what people wrote: another AI's comment (say, one passing on a chat message) is not a request.
       return { ...taskOut(t), goal: t.aiGoal, model: modelOf(t.aiModel, t.aiSize), description: t.description, lastTime: await lastRound(t), previousAttempt: await previousAttempt(t.id), comments: t.comments.filter((c) => !c.agent).map((c) => c.body), rules: AI_WORK_RULES };
@@ -1346,7 +1350,8 @@ export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 
 export async function runTool(actor: Actor, name: string, args: unknown) {
   // The status line's token sits where the AI's commands can read it, so it can do nothing else.
-  if (actor.agent?.toLowerCase() === USAGE_ONLY.toLowerCase() && name !== "report_ai_capacity") throw new Error("This token can only report AI usage");
+  const only = LIMITED[actor.agent?.toLowerCase() ?? ""];
+  if (only && !only.includes(name)) throw new Error(`This token can only use: ${only.join(", ")}`);
   const tool = TOOL_MAP.get(name);
   if (!tool) throw new Error(`Unknown tool: ${name}`);
   const parsed = tool.input.safeParse(args ?? {});

@@ -147,7 +147,9 @@ async function main() {
     await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 0, weekUsed: 0 });
     assert.equal((await findWork(users[1].id)).jobs.find((x) => x.units === 150)!.fits, true, "very large can still start on Pro");
     await claimWork(runner, stuck.number);
-    await claimWork(runner, stuck.number); // resuming your own is fine
+    await assert.rejects(claimWork(runner, stuck.number), /working on it/);
+  await claimWork(runner, stuck.number, new Date(), true); // resuming your own is fine
+  await assert.rejects(runTool(ai(users[1].id, "Claude loop"), "list_tasks", {}), /can only use/);
     assert.equal((await findWork(users[1].id)).inProgress.some((t) => t.id === stuck.id), true);
     await releaseWork(runner, stuck.number, "need the DNS login", true);
     assert.equal((await get(stuck.id)).state, "stuck");
@@ -174,7 +176,7 @@ async function main() {
   await offerToAI(asker, skippy.number, "S", undefined, undefined, how);
   await claimWork(runner, skippy.number);
   await assert.rejects(skipRound(runner, skippy.number), /person has to check/);
-  await assert.rejects(runTool(ai(users[1].id, "usage"), "list_tasks", {}), /only report/);
+  await assert.rejects(runTool(ai(users[1].id, "usage"), "list_tasks", {}), /can only use/);
 
   // An AI cannot close its own work; a person ticking it done accepts it
     const tick = await createTask(asker, { title: "aiq: tick" });
@@ -200,7 +202,7 @@ async function main() {
     await offerToAI(asker, one.number, "");
     await revertActivity(asker, priority.id);
     assert.equal((await db.task.findUniqueOrThrow({ where: { id: one.id } })).aiSize, "", "undo does not requeue");
-    await assert.rejects(runTool(ai(users[1].id, "Usage"), "list_tasks", {}), /only report/);
+    await assert.rejects(runTool(ai(users[1].id, "Usage"), "list_tasks", {}), /can only use/);
 
     // A figure without a reset time replaces the old window
     await reportCapacity(users[1].id, { fiveHourUsed: 90, fiveHourResetsAt: new Date(Date.now() - 1000) });

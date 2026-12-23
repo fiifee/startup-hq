@@ -138,12 +138,13 @@ export async function findWork(userId: string, now = new Date()) {
 }
 
 /** Take a task. Two AIs asking at once: one gets it. */
-export async function claimWork(actor: Actor, ref: string | number, now = new Date()) {
+export async function claimWork(actor: Actor, ref: string | number, now = new Date(), resume = false) {
   const { userId, agent } = me(actor);
   const found = await findTask(ref);
   const t = (await aiTasks(now)).find((x) => x.id === found.id);
   if (!t) throw new Error(`T-${found.number} is not offered to AI`);
-  if (t.state === "running" && t.run?.userId === userId) return t.number;
+  // Only when asked for: otherwise two sessions of one person would both do the job.
+  if (resume && t.state === "running" && t.run?.userId === userId) return t.number;
   if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet", later: "This round is not due yet", stuck: "It was given back and needs a person first" }[t.state]);
   if (t.aiForId && t.aiForId !== userId) throw new Error("This one is for another person's AI");
   const capacity = await db.aiCapacity.findUnique({ where: { userId } });

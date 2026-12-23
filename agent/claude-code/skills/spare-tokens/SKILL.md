@@ -10,7 +10,8 @@ Needs the Startup HQ connector (MCP). If `find_ai_work` is not available, say ho
 
 ## Taking work
 
-1. Call `find_ai_work`. Finish anything it lists as `unfinished` first.
+1. Call `find_ai_work`. Finish anything it lists as `unfinished` first (`claim_ai_work` with
+   `resume`).
 2. Take the first job that fits. If the user asked you to get on with it, do not ask which.
 3. `claim_ai_work`. It returns the goal ("done when"), the model to use and the rules.
 4. **Use that model.** If your own model is bigger and you can start a subagent with a chosen

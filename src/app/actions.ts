@@ -96,9 +96,9 @@ export async function skipRoundAction(ref: string) {
   return attempt(() => skipRound(actor, ref));
 }
 
-export async function offerToAIAction(ref: string, size: string, forId: string, seen: string) {
+export async function offerToAIAction(ref: string, size: string, forId: string, seen: string, goal?: string, model?: string) {
   const { actor } = await me();
-  return attempt(() => offerToAI(actor, ref, size, forId || null, seen || undefined));
+  return attempt(() => offerToAI(actor, ref, size, forId || null, seen || undefined, { goal, model }));
 }
 
 export async function releaseWorkAction(ref: string) {

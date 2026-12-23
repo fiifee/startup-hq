@@ -4,7 +4,7 @@ import { CopyButton } from "@/components/settings";
 import { Markdown } from "@/components/markdown";
 import { Avatar, Byline, firstName } from "@/components/people";
 import { cardCls, formatDate, h1Cls, h2Cls, relative } from "@/components/ui";
-import { current, estimate, expiring, planOf, PLANS, room, toStart, type Reading } from "@/lib/ai-budget";
+import { current, estimate, expiring, modelOf, MODELS, planOf, PLANS, room, toStart, weighted, type Reading } from "@/lib/ai-budget";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiTasks, capacities, reviewer, unitsBySize } from "@/lib/services/ai-work";
@@ -125,13 +125,15 @@ export default async function AiPage() {
               <div className="flex-1 min-w-0">
                 <Link href={`/tasks/${t.number}`} className="block sm:truncate text-sm hover:underline"><span className="ref mr-1.5">T-{t.number}</span>{t.title}</Link>
                 <div className="text-xs text-ink-2 flex flex-wrap gap-x-2">
-                  <span>{estimate(units[t.aiSize as keyof typeof units], t.aiForId ? planOf(rows.find((r) => r.userId === t.aiForId)?.plan) : myPlan).text}</span>
+                  <span>{estimate(weighted(units[t.aiSize as keyof typeof units], t.aiModel, t.aiSize), t.aiForId ? planOf(rows.find((r) => r.userId === t.aiForId)?.plan) : myPlan).text}</span>
+                  {t.aiGoal && <span className="basis-full">{t.aiGoal}</span>}
+                  <span>{MODELS[modelOf(t.aiModel, t.aiSize)].label.toLowerCase()}</span>
                   {t.aiForId && <span>for {firstName(who(t.aiForId)!)}&apos;s AI</span>}
                   {t.repeat && <span>{t.repeat}</span>}
                   {t.state === "running" && t.run && <span className="text-ok">{firstName(who(t.run.userId)!)}&apos;s {t.run.agent} is on it, started {relative(t.run.startedAt)}</span>}
                   {t.state === "unapproved" && <span className="text-warn">an AI suggests this</span>}
                   {t.state === "later" && t.dueDate && <span className="text-ink-3">opens 2 days before {formatDate(t.dueDate, false)}</span>}
-                  {t.state === "open" && !t.aiForId && <Takers takers={takers(units[t.aiSize as keyof typeof units])} />}
+                  {t.state === "open" && !t.aiForId && <Takers takers={takers(weighted(units[t.aiSize as keyof typeof units], t.aiModel, t.aiSize))} />}
                   {t.state === "stuck" && <span className="text-warn">given back, needs a person: {t.stuck}</span>}
                   {t.state === "held" && <span className="text-ink-3">{t.status === "blocked" ? "blocked" : "not confirmed yet"}</span>}
                 </div>

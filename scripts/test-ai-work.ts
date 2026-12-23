@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { ai, human } from "@/lib/actor";
-import { estimate, expiring, room, unitsBetween, unitsFor, type Reading } from "@/lib/ai-budget";
+import { estimate, expiring, room, unitsBetween, unitsFor, type Reading, modelOf, weighted } from "@/lib/ai-budget";
 import { db } from "@/lib/db";
 import { revertActivity } from "@/lib/services/activity";
 import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork, lastRound, previousAttempt } from "@/lib/services/ai-work";
@@ -33,6 +33,7 @@ async function main() {
   assert.deepEqual(expiring(reading({ weekUsed: 40, weekResetsAt: new Date(+now + 20 * 3_600_000) }), now), { unused: 60, hours: 20 });
   assert.equal(expiring(reading({ weekUsed: 40, weekResetsAt: new Date(+now + 90 * 3_600_000) }), now), null);
 
+  const how = { goal: "Done when the result is written down." };
   const users = await db.user.findMany({ orderBy: { createdAt: "asc" }, take: 2 });
   const [asker, runner] = [human(users[0].id), ai(users[1].id, "Claude")];
   const clean = async () => {
@@ -50,18 +51,18 @@ async function main() {
 
     // An AI can only suggest handing work over; nobody can take it until a person agrees.
     const check = await createTask(asker, { title: "aiq: weekly check", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000), assignee: users[0].id });
-    assert.equal((await offerToAI(ai(users[0].id, "Claude"), check.number, "S")).waitingForOk, true);
+    assert.equal((await offerToAI(ai(users[0].id, "Claude"), check.number, "S", undefined, undefined, how)).waitingForOk, true);
     await assert.rejects(claimWork(runner, check.number), /not approved/);
-    await offerToAI(asker, check.number, "S");
+    await offerToAI(asker, check.number, "S", undefined, undefined, how);
     // An AI rewording it needs a new OK. (The text is the person's here, so make it the AI's first.)
     const aiText = await createTask(ai(users[0].id, "Claude"), { title: "aiq: drafted" });
-    await offerToAI(asker, aiText.number, "S");
+    await offerToAI(asker, aiText.number, "S", undefined, undefined, how);
     await updateTask(ai(users[0].id, "Claude"), aiText.number, { title: "aiq: drafted differently" });
     assert.equal((await get(aiText.id)).state, "unapproved");
 
     // Fits what is left, biggest priority first
     const big = await createTask(asker, { title: "aiq: big", priority: "urgent" });
-    await offerToAI(asker, big.number, "XL");
+    await offerToAI(asker, big.number, "XL", undefined, undefined, how);
     await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 40, fiveHourResetsAt: new Date(Date.now() + 3_600_000) });
     const work = await findWork(users[1].id);
     assert.deepEqual(work.jobs.map((j) => [j.task.title, j.fits]), [["aiq: big", false], ["aiq: weekly check", true]]);
@@ -113,7 +114,7 @@ async function main() {
 
     // A repeat starts from what was accepted last time; a closed task takes no result
     const chore = await createTask(asker, { title: "aiq: chore", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
-    await offerToAI(asker, chore.number, "S");
+    await offerToAI(asker, chore.number, "S", undefined, undefined, how);
     await claimWork(runner, chore.number);
     await submitWork(runner, chore.number, "checked: all fine");
     await reviewWork(asker, chore.number, true);
@@ -124,16 +125,25 @@ async function main() {
     await updateTask(asker, again.number, { status: "dropped" });
     await assert.rejects(submitWork(runner, again.number, "late"), /was closed/);
 
-    // Two AIs asking at the same moment: one gets it
+    // No finish line, no hand-over; the model defaults by size and is never deep by itself
+  const vague = await createTask(asker, { title: "aiq: vague" });
+  await assert.rejects(offerToAI(asker, vague.number, "S"), /Say when it is done/);
+  await assert.rejects(offerToAI(asker, vague.number, "S", null, undefined, { goal: how.goal, model: "max" }), /quick, standard or deep/);
+  assert.deepEqual([modelOf("", "S"), modelOf("", "XL"), modelOf("deep", "S"), weighted(20, "deep", "M")], ["quick", "standard", "deep", 40]);
+  await offerToAI(asker, vague.number, "S", null, undefined, how);
+  await offerToAI(runner, vague.number, "S", null, undefined, { model: "deep" });
+  assert.equal((await get(vague.id)).state, "unapproved", "an AI cannot raise the model on a person's OK");
+
+  // Two AIs asking at the same moment: one gets it
     const race = await createTask(asker, { title: "aiq: race" });
-    await offerToAI(asker, race.number, "S");
+    await offerToAI(asker, race.number, "S", undefined, undefined, how);
     const rivals = await Promise.allSettled([claimWork(runner, race.number), claimWork(ai(users[0].id, "ChatGPT"), race.number)]);
     assert.deepEqual(rivals.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
     assert.equal(await db.aiRun.count({ where: { taskId: race.id } }), 1);
 
     // Blocked waits for a person; the next go sees how far the last one got
     const stuck = await createTask(asker, { title: "aiq: stuck", priority: "urgent" });
-    await offerToAI(asker, stuck.number, "XL");
+    await offerToAI(asker, stuck.number, "XL", undefined, undefined, how);
     await reportCapacity(users[1].id, { plan: "pro", fiveHourUsed: 0, weekUsed: 0 });
     assert.equal((await findWork(users[1].id)).jobs.find((x) => x.units === 150)!.fits, true, "very large can still start on Pro");
     await claimWork(runner, stuck.number);
@@ -151,7 +161,7 @@ async function main() {
 
     // Undoing Accept brings the result back; a waiting result cannot be skipped away
     const undo = await createTask(asker, { title: "aiq: undo", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
-    await offerToAI(asker, undo.number, "S");
+    await offerToAI(asker, undo.number, "S", undefined, undefined, how);
     await claimWork(runner, undo.number);
     await submitWork(runner, undo.number, "result");
     await assert.rejects(skipRound(asker, undo.number), /waiting/);
@@ -161,14 +171,14 @@ async function main() {
     assert.equal((await get(undo.id)).state, "review");
 
     const skippy = await createTask(asker, { title: "aiq: skippy", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
-  await offerToAI(asker, skippy.number, "S");
+  await offerToAI(asker, skippy.number, "S", undefined, undefined, how);
   await claimWork(runner, skippy.number);
   await assert.rejects(skipRound(runner, skippy.number), /person has to check/);
   await assert.rejects(runTool(ai(users[1].id, "usage"), "list_tasks", {}), /only report/);
 
   // An AI cannot close its own work; a person ticking it done accepts it
     const tick = await createTask(asker, { title: "aiq: tick" });
-    await offerToAI(asker, tick.number, "S");
+    await offerToAI(asker, tick.number, "S", undefined, undefined, how);
     await claimWork(runner, tick.number);
     await assert.rejects(updateTask(runner, tick.number, { status: "done" }), /person has to check/);
     await assert.rejects(offerToAI(runner, tick.number, ""), /person has to check/);
@@ -180,11 +190,11 @@ async function main() {
 
     // Approval does not stretch or come back
     const one = await createTask(asker, { title: "aiq: once" });
-    await offerToAI(asker, one.number, "S");
+    await offerToAI(asker, one.number, "S", undefined, undefined, how);
     await updateTask(ai(users[0].id, "Claude"), one.number, { repeat: "weekly" });
     assert.equal((await get(one.id)).state, "unapproved");
-    await assert.rejects(offerToAI(asker, one.number, "S", null, new Date(0).toISOString()), /changed since/);
-    await offerToAI(asker, one.number, "S");
+    await assert.rejects(offerToAI(asker, one.number, "S", null, new Date(0).toISOString(), how), /changed since/);
+    await offerToAI(asker, one.number, "S", undefined, undefined, how);
     await updateTask(asker, one.number, { priority: "high" });
     const priority = await db.activity.findFirstOrThrow({ where: { entityId: one.id, action: "updated" }, orderBy: { createdAt: "desc" } });
     await offerToAI(asker, one.number, "");

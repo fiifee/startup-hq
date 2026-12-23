@@ -3,7 +3,7 @@
  * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
  */
 import type { Prisma, Task } from "@prisma/client";
-import { estimate, isLive, isSize, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
+import { estimate, isLive, isModel, isSize, modelOf, MODELS, weighted, planOf, room, toStart, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { logActivity } from "./activity";
@@ -63,26 +63,31 @@ export async function aiTasks(now = new Date()) {
 
 /** Measured cost of each size, from the last fifty runs that could be measured. */
 export async function unitsBySize(): Promise<Record<Size, number>> {
-  const runs = await db.aiRun.findMany({ where: { units: { not: null } }, orderBy: { startedAt: "desc" }, take: 50, select: { units: true, task: { select: { aiSize: true } } } });
-  const of = (s: Size) => unitsFor(s, runs.filter((r) => r.task.aiSize === s).map((r) => r.units!));
+  const runs = await db.aiRun.findMany({ where: { units: { not: null } }, orderBy: { startedAt: "desc" }, take: 50, select: { units: true, task: { select: { aiSize: true, aiModel: true } } } });
+  const of = (s: Size) => unitsFor(s, runs.filter((r) => r.task.aiSize === s).map((r) => Math.round(r.units! / MODELS[modelOf(r.task.aiModel, s)].weight)));
   return { S: of("S"), M: of("M"), L: of("L"), XL: of("XL") };
 }
 
 export const capacities = () => db.aiCapacity.findMany();
 
 /** Offer a task to the queue, or take it back with an empty size. A person's offer is live at once. */
-export async function offerToAI(actor: Actor, ref: string | number, size: string, forWho?: string | null, seen?: string) {
+export async function offerToAI(actor: Actor, ref: string | number, size: string, forWho?: string | null, seen?: string, how: { goal?: string; model?: string } = {}) {
   if (size && !isSize(size)) throw new Error("Size must be S, M, L or XL");
   const task = await findTask(ref);
   if (size && (task.status === "done" || task.status === "dropped")) throw new Error(`T-${task.number} is already ${task.status}`);
   // `seen` is the task as the person's page showed it: their OK is for that text.
   if (size && seen && task.updatedAt.toISOString() !== seen) throw new Error("The task changed since you opened it. Read it again, then OK it.");
   if (!size) await personCloses(actor, task);
+  const goal = (how.goal ?? task.aiGoal).trim().slice(0, 1000);
+  const model = how.model ?? task.aiModel;
+  if (model && !isModel(model)) throw new Error("Model must be quick, standard or deep");
+  // Without a finish line an AI either stops to ask or keeps going.
+  if (size && goal.length < 20) throw new Error('Say when it is done, in one checkable sentence: "Done when ... exists / passes / is listed, with ..."');
   const aiForId = forWho === undefined ? (size ? task.aiForId : null) : await resolveUser(forWho || null, actor);
   // An AI may suggest the hand-over; a person says yes. Otherwise text from outside could set AIs to work.
-  const aiApproved = !!size && (!isAI(actor) || (task.aiApproved && task.aiSize === size && task.aiForId === aiForId));
+  const aiApproved = !!size && (!isAI(actor) || (task.aiApproved && task.aiSize === size && task.aiForId === aiForId && task.aiGoal === goal && task.aiModel === model));
   await db.$transaction(async (tx) => {
-    await tx.task.update({ where: { id: task.id }, data: { aiSize: size, aiForId, aiApproved, ...(size ? {} : { aiRunId: null }) } });
+    await tx.task.update({ where: { id: task.id }, data: { aiSize: size, aiForId, aiApproved, aiGoal: goal, aiModel: model, ...(size ? {} : { aiRunId: null }) } });
     await logActivity(tx, actor, "task", task.id, "commented", size ? `${aiApproved ? "Offered" : "Suggested offering"} T-${task.number} to AI` : `Took T-${task.number} back from AI`);
   });
   return { ref: `T-${task.number}`, waitingForOk: !!size && !aiApproved };
@@ -116,13 +121,13 @@ export async function findWork(userId: string, now = new Date()) {
   const plan = planOf(capacity?.plan);
   const free = room(capacity, now);
   // What this person's AI is already working on is spoken for.
-  const busy = tasks.filter((t) => t.state === "running" && t.run?.userId === userId).reduce((n, t) => n + units[t.aiSize as Size], 0);
+  const busy = tasks.filter((t) => t.state === "running" && t.run?.userId === userId).reduce((n, t) => n + weighted(units[t.aiSize as Size], t.aiModel, t.aiSize), 0);
   let left = free === null ? Infinity : free - busy;
   const open = tasks.filter((t) => t.state === "open" && (!t.aiForId || t.aiForId === userId));
   // Work meant for this person's AI comes first.
   open.sort((a, b) => Number(!a.aiForId) - Number(!b.aiForId));
   const jobs = open.map((t) => {
-    const cost = units[t.aiSize as Size];
+    const cost = weighted(units[t.aiSize as Size], t.aiModel, t.aiSize);
     const fits = toStart(cost) <= left;
     if (fits) left -= cost;
     return { task: t, units: cost, estimate: estimate(cost, plan).text, fits };

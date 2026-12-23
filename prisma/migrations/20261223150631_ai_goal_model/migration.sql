@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Task" ADD COLUMN     "aiGoal" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "aiModel" TEXT NOT NULL DEFAULT '';

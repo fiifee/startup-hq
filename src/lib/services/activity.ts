@@ -73,8 +73,8 @@ export async function revertActivity(actor: Actor, activityId: string) {
       if (a.action === "created") {
         await tx.task.update({ where: { id: a.entityId }, data: { status: "dropped" } });
       } else {
-        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, aiRunId: _r, aiSize: _s, aiForId: _f, aiApproved: _o, ...fields } = before as Record<string, unknown>;
-        void _id; void _n; void _c; void _u; void _x; void _r; void _s; void _f; void _o;
+        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, aiRunId: _r, aiSize: _s, aiForId: _f, aiApproved: _o, aiGoal: _g, aiModel: _m, ...fields } = before as Record<string, unknown>;
+        void _id; void _n; void _c; void _u; void _x; void _r; void _s; void _f; void _o; void _g; void _m;
         const now = await tx.task.findUnique({ where: { id: a.entityId } });
         // Undoing "done" or "skip" also takes back the round it added.
         const closed = (s: unknown) => s === "done" || s === "dropped";

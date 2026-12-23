@@ -144,6 +144,9 @@ model Task {
   nextId      String?
   // Work a teammate's AI may pick up: "" | S | M | L | XL, optionally for one person's AI.
   // Offered by an AI, it waits for a person's OK (aiApproved). aiRunId is the current attempt.
+  /// What an AI works towards ("done when ..."), and which class of model it needs.
+  aiGoal     String     @default("")
+  aiModel    String     @default("")
   aiSize      String    @default("")
   aiForId     String?
   aiApproved  Boolean   @default(false)

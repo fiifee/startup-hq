@@ -11,6 +11,21 @@ export const SIZES = {
 } as const;
 export type Size = keyof typeof SIZES;
 
+/**
+ * Which model does a task, so nothing runs on the biggest one by default. `weight` scales the
+ * estimate: an assumption, like the sizes, until runs are measured.
+ */
+export const MODELS = {
+  quick: { label: "Quick model", claude: "haiku", weight: 0.5, hint: "lookups, checks, lists, short drafts" },
+  standard: { label: "Standard model", claude: "sonnet", weight: 1, hint: "most writing, research and code" },
+  deep: { label: "Deep model", claude: "opus", weight: 2, hint: "hard design or a bug nobody understands" },
+} as const;
+export type Model = keyof typeof MODELS;
+export const isModel = (m: string): m is Model => Object.hasOwn(MODELS, m);
+/** Unset: small jobs go to the quick model, everything else to the standard one. Never deep by itself. */
+export const modelOf = (model: string, size: string): Model => (isModel(model) ? model : size === "S" ? "quick" : "standard");
+export const weighted = (units: number, model: string, size: string) => Math.max(1, Math.round(units * MODELS[modelOf(model, size)].weight));
+
 /** What has to be free to start: a very large job runs over several windows. */
 export const toStart = (units: number) => Math.min(units, SIZES.L.units);
 

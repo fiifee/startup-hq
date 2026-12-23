@@ -220,6 +220,8 @@ async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
       tags: done.tags,
       repeat: done.repeat,
       aiSize: done.aiSize,
+      aiGoal: done.aiGoal,
+      aiModel: done.aiModel,
       aiForId: done.aiForId,
       aiApproved: done.aiApproved,
       dueDate,

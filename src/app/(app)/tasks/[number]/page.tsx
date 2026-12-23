@@ -95,7 +95,7 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
                 <ReviewButtons taskRef={String(task.number)} />
               </div>
             )}
-            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} seen={task.updatedAt.toISOString()} facts={aiFacts} founders={founders} />
+            <GiveToAI taskRef={String(task.number)} key={task.updatedAt.toISOString()} offer={{ size: task.aiSize, forId: task.aiForId, goal: task.aiGoal, model: task.aiModel }} approved={task.aiApproved} seen={task.updatedAt.toISOString()} facts={aiFacts} founders={founders} />
           </div>
         )}
       </section>

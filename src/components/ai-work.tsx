@@ -5,44 +5,75 @@ import Link from "next/link";
 import { Bot, Check, CornerUpLeft, X } from "lucide-react";
 import { offerToAIAction, releaseWorkAction, reviewWorkAction, saveAiPlanAction } from "@/app/actions";
 import { shortName } from "@/lib/names";
-import { PLANS, SIZES } from "@/lib/ai-budget";
+import { MODELS, modelOf, PLANS, SIZES } from "@/lib/ai-budget";
 import type { Founder } from "./people";
 import { btnPrimarySm, btnSecondarySm, btnSmall, inputCls, selectCls } from "./ui";
 import { useAction } from "./use-action";
 
-/** "Give to AI": how big, and whose AI. Saves as soon as it is picked. */
-export function GiveToAI({ taskRef, size, forId, approved, seen, founders, facts }: { taskRef: string; size: string; forId: string | null; approved: boolean; seen: string; founders: Founder[]; facts: Record<string, { cost: string; costFor: Record<string, string>; room: string[] }> }) {
+type Offer = { size: string; forId: string | null; goal: string; model: string };
+
+/** "Give to AI": how big, the finish line, which model and whose AI. Nothing is queued until it is sent. */
+export function GiveToAI({ taskRef, offer, approved, seen, founders, facts }: { taskRef: string; offer: Offer; approved: boolean; seen: string; founders: Founder[]; facts: Record<string, { cost: string; costFor: Record<string, string>; room: string[] }> }) {
   const { pending, run } = useAction();
-  const save = (s: string, who: string) => run(() => offerToAIAction(taskRef, s, who, seen), s ? "In the AI queue" : "Taken out of the AI queue");
+  const [size, setSize] = useState(offer.size);
+  const [goal, setGoal] = useState(offer.goal);
+  const [model, setModel] = useState(offer.model);
+  const [who, setWho] = useState(offer.forId ?? "");
+  const changed = size !== offer.size || goal !== offer.goal || model !== offer.model || who !== (offer.forId ?? "");
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => offerToAIAction(taskRef, size, who, seen, goal, model), size ? "In the AI queue" : "Taken out of the AI queue");
+      }}
+      className="space-y-2 text-sm"
+    >
       <label className="flex items-center gap-2 max-w-full">
         <span className="shrink-0 inline-flex items-center gap-1.5">
           <Bot className="w-4 h-4 text-ink-3" aria-hidden /> Give to AI
         </span>
-        <select value={size} disabled={pending} onChange={(e) => save(e.target.value, forId ?? "")} className={`${selectCls} h-8 min-w-0`}>
+        <select value={size} onChange={(e) => setSize(e.target.value)} className={`${selectCls} h-8 min-w-0`}>
           <option value="">No</option>
           {Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}: {v.hint}</option>)}
         </select>
       </label>
       {size && (
-        <select value={forId ?? ""} disabled={pending} onChange={(e) => save(size, e.target.value)} aria-label="Whose AI" className={`${selectCls} h-8`}>
-          <option value="">Anyone&apos;s AI</option>
-          {founders.map((u) => <option key={u.id} value={u.id}>{shortName(u, founders)}&apos;s AI</option>)}
-        </select>
+        <>
+          <textarea
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+            required
+            minLength={20}
+            rows={2}
+            aria-label="Done when"
+            placeholder="Done when … (something the AI and you can check, e.g. “three options are listed with price and one pick”)"
+            className={`${inputCls} w-full py-1.5`}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model" className={`${selectCls} h-8`}>
+              <option value="">{MODELS[modelOf("", size)].label} (by size)</option>
+              {Object.entries(MODELS).map(([k, v]) => <option key={k} value={k}>{v.label}: {v.hint}</option>)}
+            </select>
+            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose AI" className={`${selectCls} h-8`}>
+              <option value="">Anyone&apos;s AI</option>
+              {founders.map((u) => <option key={u.id} value={u.id}>{shortName(u, founders)}&apos;s AI</option>)}
+            </select>
+          </div>
+          {facts[size] && (
+            <p className="text-xs text-ink-3">
+              {(who && facts[size].costFor[who]) || facts[size].cost}
+              {modelOf(model, size) !== "standard" && ` (×${MODELS[modelOf(model, size)].weight} for the ${MODELS[modelOf(model, size)].label.toLowerCase()})`}
+              {facts[size].room.length > 0 && <span className="text-ok"> · room right now: {facts[size].room.join(", ")}</span>}
+            </p>
+          )}
+        </>
       )}
-      {size && !approved && (
-        <button disabled={pending} onClick={() => save(size, forId ?? "")} className={btnPrimarySm}>
-          <Check className="w-3.5 h-3.5" aria-hidden /> OK for AI
+      {(changed || (size && !approved)) && (
+        <button disabled={pending} className={btnPrimarySm}>
+          <Check className="w-3.5 h-3.5" aria-hidden /> {!size ? "Take out of the queue" : !changed ? "OK for AI" : "Put in the queue"}
         </button>
       )}
-      {size && facts[size] && (
-        <span className="basis-full text-xs text-ink-3">
-          {(forId && facts[size].costFor[forId]) || facts[size].cost}
-          {facts[size].room.length > 0 && <span className="text-ok"> · room right now: {facts[size].room.join(", ")}</span>}
-        </span>
-      )}
-    </div>
+    </form>
   );
 }
 

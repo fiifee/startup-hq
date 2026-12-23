@@ -61,10 +61,11 @@ function Block({ block, founders, first, last }: { block: BlockView; founders: F
   const [draft, setDraft] = useState(block.content);
   const color = founders.find((f) => f.id === block.byId)?.color ?? "#7b776f";
 
+  // The editor stays open until the server has the text, so a failed save loses nothing.
   const save = () => {
-    setEditing(false);
-    if (draft.trim() === block.content.trim()) return;
-    run(() => editBlockAction(block.id, draft));
+    if (pending) return;
+    if (draft.trim() === block.content.trim()) return setEditing(false);
+    run(() => editBlockAction(block.id, draft), undefined, () => setEditing(false));
   };
 
   return (
@@ -131,7 +132,7 @@ export function BlockEditor({ noteId, blocks, suggestions, founders, placeholder
   const addHint = useShortcut("Enter");
   const composer = useRef<HTMLTextAreaElement>(null);
   const add = () => {
-    if (!draft.trim()) return;
+    if (pending || !draft.trim()) return;
     run(() => appendBlockAction(noteId, draft), undefined, () => setDraft(""));
   };
   return (

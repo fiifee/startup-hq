@@ -16,6 +16,7 @@ export function TranscriptField({ name = "transcript", defaultValue = "" }: { na
     <div className="space-y-2">
       <textarea
         name={name}
+        aria-label="Transcript"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         rows={14}

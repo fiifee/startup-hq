@@ -1,20 +1,22 @@
 "use client";
 
-import { useState } from "react";
 import { Archive, Pin, PinOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { updateNoteAction } from "@/app/actions";
 import { btnSmall } from "./ui";
 import { useAction } from "./use-action";
+import { useRecordForm } from "./use-record-form";
 
 export function NoteTitle({ noteId, title }: { noteId: string; title: string }) {
   const { run } = useAction();
-  const [value, setValue] = useState(title);
+  // Follows a rename made elsewhere, so leaving the field cannot write the old title back.
+  const { f, setF, dirty } = useRecordForm({ title });
+  const value = f.title;
   return (
     <input
       value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => value.trim() && value !== title && run(() => updateNoteAction(noteId, { title: value }))}
+      onChange={(e) => setF({ title: e.target.value })}
+      onBlur={() => dirty && value.trim() && run(() => updateNoteAction(noteId, { title: value }))}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       aria-label="Note title"
       className="w-full text-2xl font-semibold tracking-tight bg-transparent border-b border-transparent hover:border-line focus:border-accent focus:outline-none py-1"

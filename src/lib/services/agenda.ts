@@ -1,6 +1,8 @@
 import { by, type Actor } from "../actor";
 import { db } from "../db";
+import { todayStart } from "../time";
 import { logActivity } from "./activity";
+import { countOpenSuggestions } from "./suggestions";
 
 /**
  * What the next meeting should cover, assembled from the state of the work:
@@ -9,16 +11,18 @@ import { logActivity } from "./activity";
  */
 export async function getAgenda() {
   const now = new Date();
+  const today = todayStart();
   const [items, overdue, blocked, proposed, suggestions, lastMeeting, toDecide, upcoming] = await Promise.all([
     db.agendaItem.findMany({ where: { meetingId: null, done: false }, orderBy: { createdAt: "asc" } }),
-    db.task.findMany({ where: { status: { in: ["todo", "doing"] }, dueDate: { lt: now } }, include: { assignee: true }, orderBy: { dueDate: "asc" } }),
+    db.task.findMany({ where: { status: { in: ["todo", "doing"] }, dueDate: { lt: today } }, include: { assignee: true }, orderBy: { dueDate: "asc" } }),
     db.task.findMany({ where: { status: "blocked" }, include: { assignee: true }, orderBy: { updatedAt: "desc" } }),
     db.task.findMany({ where: { status: "proposed" }, include: { assignee: true }, orderBy: { createdAt: "asc" } }),
-    db.suggestion.count({ where: { status: "open" } }),
+    countOpenSuggestions(),
     db.meeting.findFirst({ orderBy: { date: "desc" }, select: { id: true, title: true, date: true } }),
     db.decision.findMany({ where: { status: "open" }, orderBy: { number: "asc" } }),
     db.event.findMany({
-      where: { status: "confirmed", startsAt: { gte: now, lte: new Date(now.getTime() + 14 * 86_400_000) } },
+      // All-day events sit at noon UTC and stay "coming up" for the whole day.
+      where: { status: "confirmed", OR: [{ startsAt: { gte: now } }, { allDay: true, startsAt: { gte: today } }], startsAt: { lte: new Date(now.getTime() + 14 * 86_400_000) } },
       include: { attendance: true },
       orderBy: { startsAt: "asc" },
     }),

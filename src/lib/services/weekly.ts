@@ -2,6 +2,7 @@ import { generateText } from "ai";
 import { ai as aiActor, type Actor } from "../actor";
 import { db } from "../db";
 import { modelFor } from "../llm";
+import { todayStart } from "../time";
 import { createNote } from "./notes";
 import { actorName, listFounders } from "./people";
 
@@ -11,13 +12,17 @@ const fmt = (d: Date) => `${d.toISOString().slice(8, 10)}.${d.toISOString().slic
 /** The week in plain facts, built from the data with no AI involved. */
 export async function weeklyFacts(end = new Date()) {
   const start = new Date(end.getTime() - 7 * 86_400_000);
+  const day = (d: Date) => new Date(d.toISOString().slice(0, 10));
+  // Meetings and decisions carry a date at 00:00 UTC, so they are counted by whole days. The Monday run
+  // stops before its own Monday: a meeting added later that day then lands in the next summary.
+  const dated = { gte: day(start), lt: end.getUTCDay() === 1 ? day(end) : end };
   const [founders, done, created, overdue, decisions, meetings, activity] = await Promise.all([
     listFounders(),
     db.task.findMany({ where: { completedAt: { gte: start, lte: end } }, include: { assignee: true } }),
     db.task.findMany({ where: { createdAt: { gte: start, lte: end } } }),
-    db.task.findMany({ where: { status: { in: ["todo", "doing", "blocked"] }, dueDate: { lt: end } }, include: { assignee: true } }),
-    db.decision.findMany({ where: { decidedAt: { gte: start, lte: end } } }),
-    db.meeting.findMany({ where: { date: { gte: start, lte: end } }, orderBy: { date: "asc" } }),
+    db.task.findMany({ where: { status: { in: ["todo", "doing", "blocked"] }, dueDate: { lt: todayStart(undefined, end) } }, include: { assignee: true } }),
+    db.decision.findMany({ where: { decidedAt: dated, status: { not: "open" } } }),
+    db.meeting.findMany({ where: { date: dated }, orderBy: { date: "asc" } }),
     db.activity.findMany({ where: { createdAt: { gte: start, lte: end } } }),
   ]);
   const who = (u: { name: string | null; email: string } | null) => (u ? (u.name?.split(" ")[0] ?? u.email) : "unassigned");

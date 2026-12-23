@@ -10,6 +10,7 @@ import { DndColumns } from "./dnd-columns";
 import { Avatar, Byline, type Founder } from "./people";
 import { btnPrimary, formatDate, HORIZON_META, inputCls, labelCls, selectCls, textareaCls } from "./ui";
 import { useAction } from "./use-action";
+import { useRecordForm } from "./use-record-form";
 
 export type GoalCardData = {
   id: string;
@@ -111,15 +112,14 @@ const ymd = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : ""
 
 export function GoalEditor({ goal, founders }: { goal: GoalCardData & { description: string; textById: string | null; textAgent: string | null }; founders: Founder[] }) {
   const { pending, run } = useAction();
-  const initial = { title: goal.title, description: goal.description, status: goal.status, horizon: goal.horizon, target: ymd(goal.targetDate), owner: goal.ownerId ?? "" };
-  const [f, setF] = useState(initial);
-  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  const { f, setF, changes, dirty } = useRecordForm({ title: goal.title, description: goal.description, status: goal.status, horizon: goal.horizon, target: ymd(goal.targetDate), owner: goal.ownerId ?? "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => updateGoalAction(String(goal.number), { title: f.title, description: f.description, status: f.status, horizon: f.horizon, target: f.target || null, owner: f.owner || "none" }), "Saved");
+        const { target, owner, ...rest } = changes;
+        run(() => updateGoalAction(String(goal.number), { ...rest, ...(target !== undefined ? { target: target || null } : {}), ...(owner !== undefined ? { owner: owner || "none" } : {}) }), "Saved");
       }}
       className="space-y-4"
     >

@@ -51,6 +51,9 @@ export function hm(d: Date, tz: string) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
+/** Today's date as stored for due dates (00:00 UTC): a due date is late only if it is before this. */
+export const todayStart = (tz = DEFAULT_TZ, now = new Date()) => new Date(ymd(now, tz));
+
 /** Calendar days from today (in the viewer's zone) to the event's date. */
 export function daysUntil(d: Date, viewerTz: string, allDay = false, now = new Date()) {
   return Math.round((Date.parse(ymd(d, viewerTz, allDay)) - Date.parse(ymd(now, viewerTz))) / 86_400_000);

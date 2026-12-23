@@ -17,7 +17,7 @@ import { findDecision as findDecisionRef } from "./services/decisions";
 import { addEventNote, createEvent, findEvent, getEventDetail, listEvents, setAttendance, updateEvent } from "./services/events";
 import { createGoal, getGoalDetail, listGoals, updateGoal } from "./services/goals";
 import { eventLinks } from "./links";
-import { daysUntil, parseWhen, whenText } from "./time";
+import { daysUntil, parseWhen, whenText, todayStart } from "./time";
 import { createMeeting, getMeeting, listMeetings, saveMeetingOutcome, updateMeeting } from "./services/meetings";
 import { appendToNote, createNote, deleteBlock, editBlock, getNote, listNotes, noteForAI, toggleChecklistItem, updateNote } from "./services/notes";
 import { getMeetingFormat } from "./services/format";
@@ -292,7 +292,7 @@ export const TOOLS: ToolDef[] = [
             : a.note_id
               ? (["note", a.note_id] as const)
               : (() => { throw new Error("Say which task, decision, event or note this is about"); })();
-      const asks = await createAsk(actor, { entityType, entityId, question: a.question, to: a.to, dueDate: toDate(a.by) ?? null });
+      const asks = await createAsk(actor, { entityType, entityId, question: a.question, to: a.to, dueDate: toDate(a.by) ?? undefined });
       return { asked: asks.map((x) => `A-${x.number}`) };
     },
   }),
@@ -362,7 +362,7 @@ export const TOOLS: ToolDef[] = [
       const tz = await userTz(actor.userId);
       const now = Date.now();
       const events = await listEvents({
-        from: new Date(now - (a.past_days ?? 0) * 86_400_000),
+        from: new Date(+todayStart(tz) - (a.past_days ?? 0) * 86_400_000),
         to: new Date(now + (a.days_ahead ?? 60) * 86_400_000),
         status: a.include_proposed ? ["confirmed", "proposed"] : ["confirmed"],
         importance: a.importance,
@@ -767,7 +767,7 @@ export const TOOLS: ToolDef[] = [
   def({
     name: "set_meeting_transcript",
     title: "Set meeting transcript",
-    description: "Replace a meeting's transcript.",
+    description: "Add the transcript to a meeting that has none. Only a person can replace an existing one.",
     input: { meeting_id: z.string(), transcript: z.string() },
     run: async (actor, a) => {
       await updateMeeting(actor, a.meeting_id, { transcript: a.transcript });
@@ -928,7 +928,7 @@ export const TOOLS: ToolDef[] = [
   def({
     name: "drive_search",
     title: "Search Drive",
-    description: "Search Google Drive file names and contents.",
+    description: "Search file names and contents in the startup's shared Google Drive folder.",
     input: { query: z.string().min(1) },
     readOnly: true,
     run: async (_a, a) => (await searchDrive(a.query)).map((f) => ({ id: f.id, name: f.name, type: f.mimeType, url: f.webViewLink, modified: f.modifiedTime })),

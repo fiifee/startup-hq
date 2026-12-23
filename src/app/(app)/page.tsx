@@ -140,7 +140,7 @@ export default async function Home() {
         </section>
       )}
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_300px]">
         <div className="space-y-10 min-w-0">
           <section className="space-y-3">
             <div className="flex items-baseline justify-between">

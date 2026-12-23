@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createMeetingAction } from "@/app/actions";
 import { DateField } from "@/components/date-input";
 import { TranscriptField } from "@/components/meeting-forms";
+import { SubmitButton } from "@/components/submit-button";
 import { btnPrimary, cardCls, h1Cls, inputCls, labelCls } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -34,7 +35,7 @@ export default async function NewMeetingPage() {
         {openAgenda > 0 && (
           <p className="text-sm text-ink-2">The {openAgenda} open agenda topic{openAgenda === 1 ? "" : "s"} will be attached to this meeting.</p>
         )}
-        <button className={btnPrimary}>Create meeting</button>
+        <SubmitButton className={btnPrimary}>Create meeting</SubmitButton>
       </form>
     </div>
   );

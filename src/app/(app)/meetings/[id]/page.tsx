@@ -17,6 +17,12 @@ import { listFounders } from "@/lib/services/people";
 import { connectedComments } from "@/lib/services/tasks";
 import { isRecent } from "@/lib/view";
 
+export async function generateMetadata(props: PageProps<"/meetings/[id]">) {
+  await requireUser();
+  const x = await getMeeting((await props.params).id).catch(() => null);
+  return { title: x ? x.title : "Meeting" };
+}
+
 export default async function MeetingPage(props: PageProps<"/meetings/[id]">) {
   const user = await requireUser();
   const { id } = await props.params;

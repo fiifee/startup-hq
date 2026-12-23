@@ -30,7 +30,13 @@ export function dmyToIso(text: string, now = new Date()): string | null {
     if (!m) return null;
     d = +m[1];
     mo = +m[2];
-    y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : now.getFullYear();
+    if (m[3]) y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    else {
+      // No year typed: the one that puts the date nearest to today, so "5.1" in December means next month.
+      const year = now.getFullYear();
+      const away = (yy: number) => Math.abs(Date.UTC(yy, mo - 1, d) - now.getTime());
+      y = [year - 1, year, year + 1].reduce((best, yy) => (away(yy) < away(best) ? yy : best), year);
+    }
   }
   const date = new Date(Date.UTC(y, mo - 1, d));
   if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;

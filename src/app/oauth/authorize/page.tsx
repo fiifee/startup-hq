@@ -41,6 +41,9 @@ export default async function AuthorizePage(props: PageProps<"/oauth/authorize">
   }
 
   const suggested = agentLabel(client.name);
+  // The app chose its own name; the return address is what shows who is really asking.
+  // An app's own scheme is shown whole: the part after it can imitate any website.
+  const target = new URL(redirectUri);
   const first = user.name?.split(" ")[0] ?? user.email;
   return (
     <main className="min-h-dvh flex items-center justify-center px-4 py-10">
@@ -50,6 +53,9 @@ export default async function AuthorizePage(props: PageProps<"/oauth/authorize">
           <span className="text-sm font-medium">Startup HQ</span>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">Let {client.name} work as you?</h1>
+        <p className="text-sm">
+          Access is sent to <strong className="break-all">{/^https?:$/.test(target.protocol) ? target.host : target.href}</strong>. Cancel if you did not just add this connector yourself.
+        </p>
         <ul className="text-sm text-ink-2 space-y-1.5 list-disc pl-5">
           <li>It can read and change tasks, notes, meetings, decisions and the agenda, and read the shared Drive folder and the company brief.</li>
           <li>Everything it writes is marked as <strong style={{ color: user.color }}>{first}&apos;s {suggested}</strong>, in your colour.</li>

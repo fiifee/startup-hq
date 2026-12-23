@@ -4,7 +4,8 @@ import { driveStatus } from "../google";
 import { recentActivity } from "./activity";
 import { targetOf } from "./asks";
 import { briefForAI } from "./brief";
-import { whenText } from "../time";
+import { todayStart, whenText } from "../time";
+import { countOpenSuggestions } from "./suggestions";
 import { actorName, listFounders, userTz } from "./people";
 
 /** A compact picture of the whole workspace: the first thing an AI should read. */
@@ -15,14 +16,14 @@ export async function workspaceOverview(actor: Actor) {
     listFounders(),
     db.task.groupBy({ by: ["status"], _count: true, where: { status: { in: ["todo", "doing", "blocked"] } } }),
     db.task.count({ where: { status: "proposed" } }),
-    db.task.findMany({ where: { status: { in: ["todo", "doing", "blocked"] }, dueDate: { lt: now } }, include: { assignee: true }, take: 20 }),
+    db.task.findMany({ where: { status: { in: ["todo", "doing", "blocked"] }, dueDate: { lt: todayStart() } }, include: { assignee: true }, take: 20 }),
     actor.userId
       ? db.task.findMany({ where: { assigneeId: actor.userId, status: { in: ["todo", "doing", "blocked", "proposed"] } }, orderBy: { dueDate: { sort: "asc", nulls: "last" } }, take: 30 })
       : Promise.resolve([]),
     db.decision.findMany({ where: { status: { in: ["active", "open"] } }, orderBy: { decidedAt: "desc" }, take: 20 }),
     db.meeting.findMany({ orderBy: { date: "desc" }, take: 5, select: { id: true, title: true, date: true, processedAt: true } }),
     db.agendaItem.findMany({ where: { meetingId: null, done: false }, orderBy: { createdAt: "asc" } }),
-    db.suggestion.count({ where: { status: "open" } }),
+    countOpenSuggestions(),
     recentActivity({ since: weekAgo, limit: 25 }),
     driveStatus(),
     briefForAI(),

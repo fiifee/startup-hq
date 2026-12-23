@@ -50,6 +50,10 @@ export async function createMeeting(actor: Actor, input: { title: string; date?:
 
 export async function updateMeeting(actor: Actor, id: string, patch: { title?: string; date?: Date; transcript?: string }) {
   const m = await getMeeting(id);
+  // The old transcript is not logged, so a replaced one is gone until the nightly backup.
+  if (isAI(actor) && patch.transcript !== undefined && m.transcript && patch.transcript.trim() !== m.transcript) {
+    throw new Error("This meeting already has a transcript. Only a person can replace it.");
+  }
   return db.$transaction(async (tx) => {
     const updated = await tx.meeting.update({
       where: { id },
@@ -138,7 +142,10 @@ export async function deleteMeeting(actor: Actor, id: string) {
     const proposed = m.tasks.filter((t) => t.status === "proposed");
     for (const t of proposed) {
       await tx.task.update({ where: { id: t.id }, data: { status: "dropped", meetingId: null } });
-      await logActivity(tx, actor, "task", t.id, "updated", `Dropped T-${t.number} "${t.title}" with its meeting`, t);
+      // The assignee relation and the deleted meeting's id would both make undo fail.
+      const { assignee: _assignee, ...row } = t;
+      void _assignee;
+      await logActivity(tx, actor, "task", t.id, "updated", `Dropped T-${t.number} "${t.title}" with its meeting`, { ...row, meetingId: null });
     }
     // The meeting's notes page owns the meeting; deleting it removes both.
     await tx.note.delete({ where: { id: m.noteId } });

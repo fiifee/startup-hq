@@ -138,6 +138,12 @@ npm run dev
 Open <http://localhost:3000/api/auth/dev?email=raiko@example.com> to sign in as the demo
 owner without Google (development only).
 
+### Tests
+
+`npm run test:guards`, `test:expenses`, `test:drive-images` and `test:backup` run against a
+seeded **local** database (they refuse any other); Google is stubbed. `test:backup` also needs
+an empty one in `EMPTY_DATABASE_URL`.
+
 ### Connect an AI
 
 **Settings → Connect your AI** shows your MCP URL (`https://<your host>/api/mcp`) with

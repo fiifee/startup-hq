@@ -146,6 +146,7 @@ export async function moveBlock(actor: Actor, blockId: string, direction: "up" |
 export async function updateNote(actor: Actor, noteId: string, patch: { title?: string; pinned?: boolean; archived?: boolean }) {
   const note = await getNote(noteId);
   if (isAI(actor) && patch.archived) throw new Error("AI cannot archive notes");
+  if (isAI(actor) && patch.title !== undefined && !note.createdAgent) throw new Error("AI cannot rename a note a person created");
   return db.$transaction(async (tx) => {
     const updated = await tx.note.update({
       where: { id: noteId },

@@ -28,7 +28,7 @@ export default async function ActivityPage(props: PageProps<"/activity">) {
     <div className="max-w-3xl mx-auto space-y-5">
       <div>
         <h1 className={h1Cls}>Activity</h1>
-        <p className="text-ink-2 mt-1">Every change, by whom. Hover a change to undo it.</p>
+        <p className="text-ink-2 mt-1">Every change, by whom, with undo.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link href={link({ who: "" })} className={chip(!who)}>Everyone</Link>

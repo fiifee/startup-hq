@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { actorName, listFounders } from "./people";
-import type { Actor } from "../actor";
+import { isAI, type Actor } from "../actor";
 import { db } from "../db";
 import { driveFileId } from "../links";
 import { driveFetch, driveStatus } from "../google";
 import { logActivity } from "./activity";
-import { createFile, ensureFolder, fileMeta } from "./drive";
+import { createFile, ensureFolder, fileMeta, isShared } from "./drive";
 
 /**
  * Expenses live in a Google Sheet and stay there, like the CIMIT checklist: the app
@@ -135,10 +135,12 @@ export function nextCharge(s: Subscription, today: string) {
 
 function addMonths(iso: string, n: number) {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
+  // The 31st becomes the last day of a shorter month, as in chargeDates.
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate()))).toISOString().slice(0, 10);
 }
 
 const chargeId = (subId: string, date: string) => `${subId}-${date}`;
+const chargedKey = (subId: string) => `subscription-charged:${subId}`;
 
 // ---- Reading
 
@@ -333,13 +335,15 @@ export type ExpenseInput = {
  * A receipt that is a Drive file is copied into Receipts/<year> in the team folder, so the
  * paperwork sits in one place. Any failure keeps the original link: saving must not depend on it.
  */
-async function filedReceipt(e: { date: string; what: string; vendor?: string; amount: number; receipt: string }) {
+async function filedReceipt(actor: Actor, e: { date: string; what: string; vendor?: string; amount: number; receipt: string }) {
   const fileId = driveFileId(e.receipt);
   if (!fileId) return e.receipt;
   try {
     const root = (await driveStatus()).folderId;
     if (!root) return e.receipt;
     const folder = await ensureFolder(e.date.slice(0, 4), await ensureFolder("Receipts", root));
+    // An AI must not pull a private file (a backup, say) into the team folder by naming it as a receipt.
+    if (isAI(actor) && !(await isShared(fileId))) return e.receipt;
     const meta = await fileMeta(fileId);
     if (meta.parents?.includes(folder)) return e.receipt;
     const ext = meta.name.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? "";
@@ -366,7 +370,7 @@ export async function addExpense(actor: Actor, input: ExpenseInput) {
   check(input);
   const id = await expenseSheetId();
   if (!id) throw new Error("No expenses sheet yet. Create it on the Expenses page.");
-  if (input.receipt) input = { ...input, receipt: await filedReceipt({ ...input, receipt: input.receipt }) };
+  if (input.receipt) input = { ...input, receipt: await filedReceipt(actor, { ...input, receipt: input.receipt }) };
   const row = { id: newId(), ...input, what: input.what.trim(), category: input.category || "Other", paidBy: input.paidBy || COMPANY, reimbursed: input.reimbursed ?? false, addedBy: await addedBy(actor) };
   await appendRows(id, "Expenses", [row]);
   await log(actor, row.id, "created", `Added expense "${row.what}" ${eur(input.amount)}`);
@@ -377,7 +381,9 @@ export async function updateExpense(actor: Actor, rowId: string, patch: Partial<
   check(patch);
   if (patch.receipt) {
     const cur = (await locate("Expenses", rowId)).row;
-    patch = { ...patch, receipt: await filedReceipt({ date: cur.date, what: cur.what, vendor: cur.vendor, amount: cur.amount, ...patch, receipt: patch.receipt }) };
+    // The form sends the receipt back on every save: only a new link is filed, so a person fixing an
+    // amount does not copy a file an AI was not allowed to pull in.
+    if (patch.receipt !== cur.receipt) patch = { ...patch, receipt: await filedReceipt(actor, { date: cur.date, what: cur.what, vendor: cur.vendor, amount: cur.amount, ...patch, receipt: patch.receipt }) };
   }
   const row = await updateRow("Expenses", rowId, patch);
   const what = Object.keys(patch).length === 1 && patch.reimbursed !== undefined ? (patch.reimbursed ? "Marked reimbursed:" : "Marked not reimbursed:") : "Updated expense";
@@ -444,17 +450,27 @@ export async function addDueCharges(today = new Date().toISOString().slice(0, 10
   const raw = await readRaw(id);
   const { expenses, subscriptions } = parse(raw);
   const have = new Set(expenses.map((e) => e.id));
-  const rows = subscriptions.flatMap((s) =>
-    s.id && s.firstCharge
-      ? chargeDates(s, today)
-          .filter((d) => !have.has(chargeId(s.id, d)))
+  const live = subscriptions.filter((s) => s.id && s.firstCharge);
+  // How far each one is already charged: a deleted or re-dated charge must not be added again.
+  const settings = await db.setting.findMany({ where: { key: { in: live.map((s) => chargedKey(s.id)) } } });
+  const chargedUntil = (subId: string) =>
+    [settings.find((x) => x.key === chargedKey(subId))?.value ?? "", ...expenses.filter((e) => e.subscription === subId).map((e) => e.date)].sort().at(-1)!;
+  const rows = live.flatMap((s) => {
+    const after = chargedUntil(s.id);
+    return chargeDates(s, today)
+          .filter((d) => d > after && !have.has(chargeId(s.id, d)))
           .map((d) => ({
             id: chargeId(s.id, d), date: d, what: s.what, why: s.why, vendor: s.vendor, category: s.category,
             amount: priceOn(s, d), paidBy: s.paidBy, reimbursed: false, subscription: s.id, addedBy: "Startup HQ (subscription)",
-          }))
-      : [],
-  );
+          }));
+  });
   await appendRows(id, "Expenses", rows, raw);
+  for (const s of live) {
+    // Nothing charged yet: a mistyped first date must still be correctable.
+    if (!chargedUntil(s.id) && !rows.some((r) => r.subscription === s.id)) continue;
+    const value = [chargedUntil(s.id), today].sort().at(-1)!;
+    await db.setting.upsert({ where: { key: chargedKey(s.id) }, update: { value }, create: { key: chargedKey(s.id), value } });
+  }
   return rows.length;
 }
 

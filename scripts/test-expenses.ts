@@ -74,6 +74,11 @@ async function main() {
   assert.equal(sum.byPayer.find((p) => p.name === "Raiko")!.owed, 0, "reimbursed");
   assert.equal(sum.subscriptions[0].next?.date, "2027-11-29");
 
+  // A charge someone deleted stays deleted, also when the first charge date is corrected
+  await deleteExpense(actor, `${sub.id}-2025-11-29`);
+  await updateSubscription(actor, sub.id, { firstCharge: "2025-11-30" });
+  assert.equal(await addDueCharges(), 0);
+
   // Invoice no.: an old sheet without the column upgrades itself on the first write that needs it
   const hdr = tab("Expenses")[0];
   assert.ok(hdr.includes("Invoice no."), "new sheets have the column");

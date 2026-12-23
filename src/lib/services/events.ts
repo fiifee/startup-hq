@@ -55,22 +55,25 @@ const words = (s: string) =>
       .normalize("NFKD")
       .replace(/[^\p{L}\p{N} ]/gu, " ")
       .split(/\s+/)
-      .filter((w) => w.length > 2),
+      .filter((w) => w.length > 2 || /^\d+$/.test(w)),
   );
 
 /**
- * An existing event on the same day with a similar title. Chats repeat the same
+ * A live event on the same date with a similar title. Chats repeat the same
  * announcement, so a second mention should not become a second event.
  */
 export async function findDuplicate(title: string, startsAt: Date) {
+  // shortcut: compares UTC dates, which matches the local date for European daytime events.
   const day = new Date(startsAt);
   day.setUTCHours(0, 0, 0, 0);
-  const next = new Date(day.getTime() + 86_400_000);
-  const sameDay = await db.event.findMany({ where: { startsAt: { gte: new Date(day.getTime() - 86_400_000), lt: new Date(next.getTime() + 86_400_000) } } });
+  const sameDay = await db.event.findMany({ where: { status: { not: "dismissed" }, startsAt: { gte: day, lt: new Date(day.getTime() + 86_400_000) } } });
   const a = words(title);
   return (
     sameDay.find((e) => {
       const b = words(e.title);
+      // "Day 1" and "Day 2" are different events however alike the rest is.
+      const numbers = (s: Set<string>) => [...s].filter((w) => /^\d+$/.test(w)).sort().join();
+      if (numbers(a) && numbers(b) && numbers(a) !== numbers(b)) return false;
       const overlap = [...a].filter((w) => b.has(w)).length;
       return overlap / Math.max(1, Math.min(a.size, b.size)) >= 0.6;
     }) ?? null
@@ -103,7 +106,7 @@ export async function createEvent(actor: Actor, input: EventInput) {
   check(input.importance, IMPORTANCE, "importance");
   if (input.timezone && !isValidTz(input.timezone)) throw new Error(`Unknown time zone ${input.timezone}`);
   const dup = await findDuplicate(title, input.startsAt);
-  if (dup && dup.status !== "dismissed") return { event: dup, duplicate: true };
+  if (dup) return { event: dup, duplicate: true };
   return db.$transaction(async (tx) => {
     const e = await tx.event.create({
       data: {
@@ -155,6 +158,8 @@ export async function updateEvent(actor: Actor, ref: string | number, patch: Eve
     data.url = "";
   }
   if (patch.endsAt !== undefined && +(patch.endsAt ?? 0) !== +(current.endsAt ?? 0)) data.endsAt = patch.endsAt;
+  // Moving an event keeps its length.
+  if (patch.endsAt === undefined && current.endsAt && data.startsAt) data.endsAt = new Date(+current.endsAt + (+patch.startsAt! - +current.startsAt));
 
   return db.$transaction(async (tx) => {
     let suggestionId: string | null = null;

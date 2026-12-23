@@ -14,6 +14,12 @@ import { getNote } from "@/lib/services/notes";
 import { listFounders } from "@/lib/services/people";
 import { feedItems } from "@/lib/view";
 
+export async function generateMetadata(props: PageProps<"/notes/[id]">) {
+  await requireUser();
+  const x = await getNote((await props.params).id).catch(() => null);
+  return { title: x ? x.title : "Note" };
+}
+
 export default async function NotePage(props: PageProps<"/notes/[id]">) {
   const user = await requireUser();
   const { id } = await props.params;

@@ -2,7 +2,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { driveFetch } from "../google";
 import { logActivity } from "./activity";
-import { fileMeta } from "./drive";
+import { fileMeta, isShared } from "./drive";
 
 /**
  * The CIMIT checklist lives in a Google Sheet and stays there: this reads it live
@@ -21,6 +21,7 @@ export async function cimitSheetId() {
 }
 
 export async function setCimitSheet(fileId: string) {
+  if (!(await isShared(fileId))) throw new Error("Pick a sheet from the shared Drive folder.");
   const meta = await fileMeta(fileId);
   if (meta.mimeType !== "application/vnd.google-apps.spreadsheet") throw new Error(`"${meta.name}" is not a Google Sheet`);
   await db.setting.upsert({ where: { key: KEY }, update: { value: meta.id }, create: { key: KEY, value: meta.id } });

@@ -47,7 +47,7 @@ export default async function BriefPage() {
       </div>
       <BriefFreshness changes={staleness.changes.length} hasKey={keys > 0} empty={note.blocks.length === 0} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px] items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] items-start">
         <section className="min-w-0 space-y-2">
           <h2 className={h2Cls}>The story</h2>
           <BlockEditor
@@ -55,7 +55,7 @@ export default async function BriefPage() {
             blocks={note.blocks}
             suggestions={suggestions.map((s) => ({ ...s, proposed: s.proposed as BlockSuggestion["proposed"] }))}
             founders={founders}
-            placeholder={STARTER}
+            placeholder={note.blocks.length ? undefined : STARTER}
           />
         </section>
 

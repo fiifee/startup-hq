@@ -66,7 +66,8 @@ export function DndColumns<T extends { id: string }>({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor),
+    // Space picks a card up; Enter is left to open the task link on it.
+    useSensor(KeyboardSensor, { keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] } }),
   );
   const col = (item: T) => overrides[item.id] ?? columnOf(item);
 

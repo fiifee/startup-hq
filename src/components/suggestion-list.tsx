@@ -11,6 +11,7 @@ type Open = {
   task: { number: number; title: string; description: string } | null;
   goal: { number: number; title: string; description: string } | null;
   decision?: { number: number; title: string; rationale: string } | null;
+  event?: { number: number; title: string; description: string } | null;
   block: { content: string; note: { id: string; title: string; kind: string } } | null;
 };
 
@@ -50,6 +51,23 @@ export function SuggestionList({ suggestions, founders, flat = false }: { sugges
               changes={Object.entries(p).map(([field, after]) => ({
                 label: field === "title" ? "Decision" : "Why",
                 before: field === "title" ? d.title : d.rationale,
+                after: String(after),
+              }))}
+            />
+          );
+        }
+        if (s.event) {
+          const e = s.event;
+          return (
+            <SuggestionCard
+              key={s.id}
+              founders={founders}
+              flat={flat}
+              suggestion={s}
+              context={{ label: `E-${e.number}`, href: `/timeline/${e.number}` }}
+              changes={Object.entries(p).map(([field, after]) => ({
+                label: field === "title" ? "Title" : "Description",
+                before: field === "title" ? e.title : e.description,
                 after: String(after),
               }))}
             />

@@ -39,7 +39,7 @@ function comingWeekday(today: Date, wd: number) {
 /** `today` is "YYYY-MM-DD" in the writer's zone. */
 export function parseDeadline(text: string, today: string): Deadline | null {
   // "after next week" / "pärast reedet" name a start, not a deadline: leave those to a person.
-  const t = ` ${text.toLowerCase().replace(/\s+/g, " ")} `.replace(/\b(after|from|starting|alates|pärast) (next |the )?\w+/g, " ");
+  const t = ` ${text.toLowerCase().replace(/\s+/g, " ")} `.replace(/\b(after|from|starting|alates|(?<!päeva |nädala )pärast) (next |the )?\w+/g, " ");
   const [y, m, d] = today.split("-").map(Number);
   const base = new Date(Date.UTC(y, m - 1, d));
   // Report the words as the writer typed them (the matching works on lowercased text),
@@ -54,13 +54,15 @@ export function parseDeadline(text: string, today: string): Deadline | null {
 
   // Explicit dates first: 2026-10-15, 15.10(.26), 15/10, "15 Oct", "Oct 15".
   if ((r = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) return hit(new Date(Date.UTC(+r[1], +r[2] - 1, +r[3])), r[0]);
-  if ((r = t.match(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b/))) {
-    const dd = +r[1], mm = +r[2];
+  for (const n of t.matchAll(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b/g)) {
+    // "section 3.2" is not the 3rd of February: a short month needs a year or a word like "by".
+    if (!n[3] && n[2].length < 2 && !/\b(by|before|until|till|on|latest|enne|hiljemalt) $/.test(t.slice(0, n.index))) continue;
+    const dd = +n[1], mm = +n[2];
     if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-      let yy = r[3] ? (r[3].length === 2 ? 2000 + +r[3] : +r[3]) : y;
+      let yy = n[3] ? (n[3].length === 2 ? 2000 + +n[3] : +n[3]) : y;
       let date = new Date(Date.UTC(yy, mm - 1, dd));
-      if (!r[3] && date < base) date = new Date(Date.UTC(++yy, mm - 1, dd));
-      if (date.getUTCDate() === dd) return hit(date, r[0]);
+      if (!n[3] && date < base) date = new Date(Date.UTC(++yy, mm - 1, dd));
+      if (date.getUTCDate() === dd) return hit(date, n[0]);
     }
   }
   const dayMonth = t.match(new RegExp(`\\b(\\d{1,2})\\.?\\s*(${MONTH_WORDS})\\b`)) ?? null;
@@ -78,7 +80,7 @@ export function parseDeadline(text: string, today: string): Deadline | null {
 
   // Relative words.
   if ((r = t.match(/\b(today|tonight|end of (the )?day|eod|täna|tänaseks|täna õhtuks)\b/))) return hit(base, r[0]);
-  if ((r = t.match(/\b(day after tomorrow|ülehomme|ülehommeks)\b/))) return hit(addDays(base, 2), r[0]);
+  if ((r = t.match(/(?<!\p{L})(day after tomorrow|ülehomme|ülehommeks)(?!\p{L})/u))) return hit(addDays(base, 2), r[0]);
   if ((r = t.match(/\b(tomorrow|tmrw|homme|homseks)\b/))) return hit(addDays(base, 1), r[0]);
   if ((r = t.match(/\b(end of (the |this )?week|eow|this week|nädala lõpuks|selle nädala jooksul|nädala lõpp)\b/))) return hit(comingWeekday(base, 5), r[0]);
   if ((r = t.match(/\b(end of (the |this )?month|kuu lõpuks)\b/))) return hit(new Date(Date.UTC(y, m, 0)), r[0]);

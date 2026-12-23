@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
+import { safeNext } from "@/lib/google-flow";
 
 export const metadata = { title: "Sign in" };
 
 export default async function LoginPage(props: PageProps<"/login">) {
   const sp = await props.searchParams;
   const next = typeof sp.next === "string" ? sp.next : "/";
-  if (await getUser()) redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  if (await getUser()) redirect(safeNext(next));
   const error = typeof sp.error === "string" ? sp.error : null;
   const dev = process.env.NODE_ENV !== "production" && !process.env.VERCEL;
   return (

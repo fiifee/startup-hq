@@ -55,9 +55,12 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
   };
   return (
     <li className={`arrive flex items-center gap-3 pl-4 pr-3 py-2 min-h-12 [--mark-top:50%] [--mark-shift:-50%] ${task.createdAgent ? "ai-tint" : ""} ${pending && leave ? "leaving" : ""}`} style={{ ["--who" as string]: founders.find((f) => f.id === task.createdById)?.color ?? "#7b776f" }}>
-      <StatusSelect task={task} compact />
+      {/* A proposed task has its own Confirm and Drop buttons, so phones skip the status box. */}
+      <span className={showConfirm && task.status === "proposed" ? "hidden sm:contents" : "contents"}>
+        <StatusSelect task={task} compact />
+      </span>
       <div className="flex-1 min-w-0">
-        <Link href={`/tasks/${task.number}`} className={`block truncate hover:underline ${task.status === "done" || task.status === "dropped" ? "text-ink-3 line-through" : ""}`}>
+        <Link href={`/tasks/${task.number}`} className={`block sm:truncate hover:underline ${task.status === "done" || task.status === "dropped" ? "text-ink-3 line-through" : ""}`}>
           <span className="ref mr-1.5">T-{task.number}</span>
           {task.title}
         </Link>

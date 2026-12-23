@@ -57,6 +57,15 @@ export async function revertActivity(actor: Actor, activityId: string) {
     const a = await tx.activity.findUniqueOrThrow({ where: { id: activityId } });
     if (!isRevertible(a)) throw new Error("This change cannot be undone");
     const before = (a.before ?? {}) as Record<string, unknown>;
+    // Undo puts the whole old row back, so anything changed since would be lost with it.
+    // Undoing a new task or event only hides it, which loses nothing.
+    const onlyHides = a.action === "created" && (a.entityType === "task" || a.entityType === "event");
+    const later = onlyHides
+      ? null
+      : await tx.activity.findFirst({
+          where: { entityType: a.entityType, entityId: a.entityId, action: { in: ["updated", "deleted"] }, revertedAt: null, createdAt: { gt: a.createdAt } },
+        });
+    if (later) throw new Error(`Undo the later change first: ${later.summary}`);
 
     if (a.entityType === "task") {
       if (a.action === "created") {

@@ -112,7 +112,7 @@ export async function connectCommentAction(commentId: string, target: string) {
 export async function askAction(input: { entityType: AskTarget; entityId: string; to: string[]; question: string; due?: string | null }) {
   const { actor } = await me();
   return attempt(async () => {
-    const asks = await createAsk(actor, { ...input, dueDate: dateOrNull(input.due) });
+    const asks = await createAsk(actor, { ...input, dueDate: input.due === undefined ? undefined : dateOrNull(input.due) });
     return { count: asks.length };
   });
 }
@@ -164,7 +164,7 @@ type EventForm = {
   sourceQuote?: string;
 };
 
-function when(f: EventForm) {
+function when(f: Partial<EventForm>) {
   if (!f.date) return null;
   return parseWhen(f.time ? `${f.date} ${f.time}` : f.date, f.timezone);
 }
@@ -200,7 +200,7 @@ export async function extractEventsAction(text: string) {
   return attempt(() => extractEvents(user.id, user.timezone, text));
 }
 
-export async function updateEventAction(ref: string, f: EventForm & { status?: string }) {
+export async function updateEventAction(ref: string, f: Partial<EventForm> & { status?: string }) {
   const { actor } = await me();
   return attempt(async () => {
     const w = when(f);

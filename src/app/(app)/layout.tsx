@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { countOpenSuggestions } from "@/lib/services/suggestions";
 import { Capture } from "@/components/capture";
 import { firstName } from "@/components/people";
 import { AutoRefresh, Shell } from "@/components/shell";
@@ -16,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [proposed, proposedEvents, suggestions, keys, asks, founders, open, backup] = await Promise.all([
     db.task.count({ where: { status: "proposed" } }),
     db.event.count({ where: { status: "proposed" } }),
-    db.suggestion.count({ where: { status: "open" } }),
+    countOpenSuggestions(),
     db.aiKey.count({ where: { userId: user.id } }),
     db.ask.count({ where: { toId: user.id, status: "open" } }),
     listFounders(),

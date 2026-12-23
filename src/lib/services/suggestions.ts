@@ -4,6 +4,7 @@ import { logActivity } from "./activity";
 
 export async function listOpenSuggestions() {
   const rows = await db.suggestion.findMany({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
+  if (!rows.length) return [];
   const blockIds = rows.filter((r) => r.entityType === "block").map((r) => r.entityId);
   const taskIds = rows.filter((r) => r.entityType === "task").map((r) => r.entityId);
   const goalIds = rows.filter((r) => r.entityType === "goal").map((r) => r.entityId);
@@ -16,7 +17,7 @@ export async function listOpenSuggestions() {
     db.decision.findMany({ where: { id: { in: decisionIds } } }),
     db.event.findMany({ where: { id: { in: eventIds } } }),
   ]);
-  return rows.map((s) => ({
+  const found = rows.map((s) => ({
     ...s,
     block: blocks.find((b) => b.id === s.entityId) ?? null,
     task: tasks.find((t) => t.id === s.entityId) ?? null,
@@ -24,6 +25,18 @@ export async function listOpenSuggestions() {
     decision: decisions.find((d) => d.id === s.entityId) ?? null,
     event: events.find((e) => e.id === s.entityId) ?? null,
   }));
+  // A suggestion whose paragraph or task has since been deleted has nothing to show or accept.
+  return found.filter((s) => s.block || s.task || s.goal || s.decision || s.event);
+}
+
+export const countOpenSuggestions = async () => (await listOpenSuggestions()).length;
+
+/**
+ * Accepting hands the AI the text only when none of the person's words are left:
+ * otherwise a small accepted tweak would let it rewrite the rest directly.
+ */
+function textAuthor(current: Record<string, unknown>, proposed: Record<string, unknown>, fields: string[], author: Actor) {
+  return fields.every((f) => typeof proposed[f] === "string" || !current[f]) ? by(author, "text") : {};
 }
 
 /** Only a person can accept or reject; the accepted text keeps the AI's name on it. */
@@ -54,7 +67,7 @@ export async function resolveSuggestion(actor: Actor, id: string, accept: boolea
           data: {
             ...(typeof proposed.title === "string" ? { title: proposed.title } : {}),
             ...(typeof proposed.description === "string" ? { description: proposed.description } : {}),
-            ...by(author, "text"),
+            ...textAuthor(task, proposed, ["title", "description"], author),
           },
         });
         await logActivity(tx, actor, "task", task.id, "updated", `Accepted AI wording for T-${task.number}`, task);
@@ -68,7 +81,7 @@ export async function resolveSuggestion(actor: Actor, id: string, accept: boolea
           data: {
             ...(typeof proposed.title === "string" ? { title: proposed.title } : {}),
             ...(typeof proposed.description === "string" ? { description: proposed.description } : {}),
-            ...by(author, "text"),
+            ...textAuthor(goal, proposed, ["title", "description"], author),
           },
         });
         await logActivity(tx, actor, "goal", goal.id, "updated", `Accepted AI wording for G-${goal.number}`, goal);
@@ -82,7 +95,7 @@ export async function resolveSuggestion(actor: Actor, id: string, accept: boolea
           data: {
             ...(typeof proposed.title === "string" ? { title: proposed.title } : {}),
             ...(typeof proposed.description === "string" ? { description: proposed.description } : {}),
-            ...by(author, "text"),
+            ...textAuthor(e, proposed, ["title", "description"], author),
           },
         });
         await logActivity(tx, actor, "event", e.id, "updated", `Accepted AI wording for E-${e.number}`, e);
@@ -96,7 +109,7 @@ export async function resolveSuggestion(actor: Actor, id: string, accept: boolea
           data: {
             ...(typeof proposed.title === "string" ? { title: proposed.title } : {}),
             ...(typeof proposed.rationale === "string" ? { rationale: proposed.rationale } : {}),
-            ...by(author, "text"),
+            ...textAuthor(d, proposed, ["title", "rationale"], author),
           },
         });
         await logActivity(tx, actor, "decision", d.id, "updated", `Accepted AI wording for D-${d.number}`, d);

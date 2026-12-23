@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "@/components/markdown";
 import { db } from "@/lib/db";
 import { saveDriveConnection, setDriveFolder } from "@/lib/google";
-import { driveImage } from "@/lib/services/drive";
+import { driveImage, readFile, searchDrive } from "@/lib/services/drive";
 
 const thumbnailLink = "https://lh3.googleusercontent.com/pic=s220";
 const files: Record<string, object> = {
@@ -28,6 +28,7 @@ globalThis.fetch = (async (input: string | URL) => {
     fetched.push(url.href);
     return new Response("png", { headers: { "content-type": "image/png" } });
   }
+  if (url.pathname === "/drive/v3/files") return Response.json({ files: [{ id: "inside", parents: ["sub"] }, { id: "outside", parents: ["private"] }] });
   return Response.json(files[url.pathname.split("/").pop()!]);
 }) as typeof fetch;
 
@@ -43,7 +44,14 @@ async function main() {
   const link = "https://drive.google.com/file/d/abcdefghij123/view?usp=sharing";
   const html = renderToStaticMarkup(Markdown({ children: `![Option A](${link})` }));
   assert.match(html, /<a href="https:\/\/drive\.google\.com[^>]*><img src="\/api\/drive\/image\/abcdefghij123" alt="Option A"\/><\/a>/);
-  assert.match(renderToStaticMarkup(Markdown({ children: "![x](https://example.com/a.png)" })), /<img src="https:\/\/example\.com\/a\.png"/);
+  // A remote picture would tell its server who looked, so it is only a link.
+  const remote = renderToStaticMarkup(Markdown({ children: "![x](https://example.com/a.png)" }));
+  assert.doesNotMatch(remote, /<img/);
+  assert.match(remote, /<a href="https:\/\/example\.com\/a\.png"/);
+
+  // Reading and searching stop at the shared folder too.
+  await assert.rejects(readFile("private"), /not in the shared Drive folder/);
+  assert.deepEqual((await searchDrive("x")).map((f) => f.id), ["inside"]);
   console.log("ok");
 }
 main().finally(() => db.$disconnect());

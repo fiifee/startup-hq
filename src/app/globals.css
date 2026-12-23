@@ -338,3 +338,11 @@ a.press:active {
 .prose-hq table { border-collapse: collapse; }
 .prose-hq th, .prose-hq td { border: 1px solid var(--line); padding: 0.2rem 0.5rem; }
 .prose-hq input[type="checkbox"] { margin-right: 0.4rem; }
+
+/* Touch screens cannot hover, so controls that wait for it are always shown there. */
+@media (hover: none) {
+  button[class*="group-hover:opacity-100"],
+  [class*="group-hover:opacity-100"]:has(button) {
+    opacity: 1;
+  }
+}

@@ -14,6 +14,12 @@ import { listAsks } from "@/lib/services/asks";
 import { getTaskDetail } from "@/lib/services/tasks";
 import { daysAgo, feedItems } from "@/lib/view";
 
+export async function generateMetadata(props: PageProps<"/tasks/[number]">) {
+  await requireUser();
+  const x = await getTaskDetail((await props.params).number).catch(() => null);
+  return { title: x ? `T-${x.number} ${x.title}` : "Task" };
+}
+
 export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
   const user = await requireUser();
   const { number } = await props.params;

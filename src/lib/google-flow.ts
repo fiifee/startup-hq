@@ -7,7 +7,8 @@ export const STATE_COOKIE = "hq_google_state";
 
 /** Only same-site relative paths, so the login can't be turned into an open redirect. */
 export function safeNext(next: string | null | undefined) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // Browsers read "\\" as "/" and drop tabs and newlines, so both could turn a path into another site.
+  return next && next.startsWith("/") && !next.startsWith("//") && !/[\\\x00-\x1f]/.test(next) ? next : "/";
 }
 
 export async function startGoogle(req: Request, mode: "login" | "drive", next: string, loginHint?: string) {

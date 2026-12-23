@@ -18,6 +18,12 @@ import { connectedComments } from "@/lib/services/tasks";
 import { daysUntil, formatWhen, hm } from "@/lib/time";
 import { feedItems } from "@/lib/view";
 
+export async function generateMetadata(props: PageProps<"/timeline/[number]">) {
+  await requireUser();
+  const x = await getEventDetail((await props.params).number).catch(() => null);
+  return { title: x ? `E-${x.number} ${x.title}` : "Event" };
+}
+
 export default async function EventPage(props: PageProps<"/timeline/[number]">) {
   const user = await requireUser();
   const { number } = await props.params;

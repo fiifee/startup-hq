@@ -73,7 +73,8 @@ export async function createAsk(actor: Actor, input: { entityType: AskTarget; en
   if (!target) throw new Error("Can't find what you're asking about");
   const ids = [...new Set(await Promise.all(input.to.map((t) => resolveUser(t, actor))))].filter((id): id is string => !!id && id !== actor.userId);
   if (!ids.length) throw new Error("Pick at least one teammate (not yourself)");
-  const dueDate = input.dueDate === undefined || input.dueDate === null ? await deadlineIn(actor, input.question) : input.dueDate;
+  // null is a person clearing the date; only an unstated one is read from the wording.
+  const dueDate = input.dueDate === undefined ? await deadlineIn(actor, input.question) : input.dueDate;
   return db.$transaction((tx) => insertAsks(tx, actor, { ...input, to: ids, dueDate }, target.label));
 }
 

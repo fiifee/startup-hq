@@ -54,14 +54,14 @@ function DecisionForm({
       }}
       className="space-y-2"
     >
-      <div>
-        <label className={labelCls}>{deciding ? "What did you decide?" : "Decision"}</label>
+      <label className="block">
+        <span className={labelCls}>{deciding ? "What did you decide?" : "Decision"}</span>
         <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
-      </div>
-      <div>
-        <label className={labelCls}>{deciding ? "Why (and what you ruled out)" : "Why"}</label>
+      </label>
+      <label className="block">
+        <span className={labelCls}>{deciding ? "Why (and what you ruled out)" : "Why"}</span>
         <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} rows={3} className={textareaCls} />
-      </div>
+      </label>
       <div className="flex gap-2">
         <button disabled={pending || !title.trim()} className={btnPrimary}>{deciding ? "Mark decided" : "Save"}</button>
         <button type="button" onClick={onCancel} className={btnSecondary}>Cancel</button>
@@ -103,7 +103,8 @@ export function DecisionRow({ decision: d, founders, me }: { decision: Decision;
 
   return (
     <li id={`D-${d.number}`} className={`arrive group scroll-mt-6 px-4 py-3 [--mark-top:1.15rem] ${d.textAgent ? "ai-tint" : ""}`} style={{ ["--who" as string]: color }}>
-      <div className="flex items-start gap-3">
+      {/* On a phone the controls drop under the text, which would otherwise be a few letters wide. */}
+      <div className="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-2">
         <span className="ref text-sm pt-0.5 w-10 shrink-0">D-{d.number}</span>
         <div className="flex-1 min-w-0">
           <p className={`font-medium ${d.status === "reversed" || d.status === "superseded" ? "line-through text-ink-3" : ""}`}>
@@ -118,7 +119,7 @@ export function DecisionRow({ decision: d, founders, me }: { decision: Decision;
             {(d.status === "reversed" || d.status === "superseded") && <span className="font-medium text-warn">{STATUS_LABEL[d.status]}</span>}
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 w-full sm:w-auto pl-[52px] sm:pl-0">
           {open ? (
             <button disabled={pending} onClick={() => setMode("decide")} className={btnPrimarySm}>
               <Check className="w-3.5 h-3.5" /> Decide

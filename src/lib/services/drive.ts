@@ -9,10 +9,30 @@ const FIELDS = "files(id,name,mimeType,webViewLink,modifiedTime,parents),nextPag
 const FOLDER = "application/vnd.google-apps.folder";
 
 async function rootFolder(folderId?: string) {
-  const s = await driveStatus();
-  const id = folderId || s.folderId;
-  if (!id) throw new Error("No shared Drive folder is set. The owner can pick one in Settings.");
-  return id;
+  const root = (await driveStatus()).folderId;
+  if (!root) throw new Error("No shared Drive folder is set. The owner can pick one in Settings.");
+  if (!folderId) return root;
+  await assertShared(folderId);
+  return folderId;
+}
+
+/** Walks up the parents; `known` remembers folders already placed, so a list of results asks about each once. */
+async function inside(root: string, id: string | undefined, known = new Map<string, Promise<string | undefined>>()) {
+  // shortcut: looks 10 folders up, raise it if files are ever nested deeper.
+  for (let i = 0; id && id !== root && i < 10; i++) {
+    if (!known.has(id)) known.set(id, fileMeta(id).then((f) => f.parents?.[0], () => undefined));
+    id = await known.get(id);
+  }
+  return id === root;
+}
+
+/** The connected account sees more than the team should, so only what is in the shared folder is reachable. */
+export async function isShared(fileId: string) {
+  return inside(await rootFolder(), fileId);
+}
+
+async function assertShared(fileId: string) {
+  if (!(await isShared(fileId))) throw new Error("That file is not in the shared Drive folder.");
 }
 
 const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -39,13 +59,18 @@ export async function listFolder(folderId?: string): Promise<DriveFile[]> {
 
 /**
  * Full-text search. Drive cannot scope fullText to a folder tree in one query,
- * so results are everything the connected account can see that matches.
+ * so matches from the whole account are filtered down to the shared folder.
  */
 export async function searchDrive(query: string): Promise<DriveFile[]> {
   const term = query.replace(/\\/g, "").replace(/'/g, "\\'");
   const q = `(name contains '${term}' or fullText contains '${term}') and trashed = false`;
-  const res = await driveFetch(`/drive/v3/files?${new URLSearchParams({ q, fields: FIELDS, pageSize: "25" })}`);
-  return (await res.json()).files;
+  const root = await rootFolder();
+  // shortcut: filters the 100 best matches of the whole account; page further if shared files get crowded out.
+  const res = await driveFetch(`/drive/v3/files?${new URLSearchParams({ q, fields: FIELDS, pageSize: "100", supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`);
+  const files: DriveFile[] = (await res.json()).files;
+  const known = new Map<string, Promise<string | undefined>>();
+  const keep = await Promise.all(files.map((f) => inside(root, f.parents?.[0], known)));
+  return files.filter((_, i) => keep[i]).slice(0, 25);
 }
 
 export async function listFolders(): Promise<DriveFile[]> {
@@ -55,7 +80,7 @@ export async function listFolders(): Promise<DriveFile[]> {
 }
 
 export async function fileMeta(fileId: string): Promise<DriveFile> {
-  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,webViewLink,modifiedTime,parents`);
+  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,webViewLink,modifiedTime,parents&supportsAllDrives=true`);
   return res.json();
 }
 
@@ -65,13 +90,10 @@ export async function fileMeta(fileId: string): Promise<DriveFile> {
  */
 export async function driveImage(fileId: string): Promise<Response | null> {
   const root = await rootFolder();
-  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?fields=mimeType,parents,thumbnailLink`);
+  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?fields=mimeType,parents,thumbnailLink&supportsAllDrives=true`);
   const file: { mimeType: string; parents?: string[]; thumbnailLink?: string } = await res.json();
   if (!file.mimeType.startsWith("image/") || !file.thumbnailLink) return null;
-  let parent = file.parents?.[0];
-  // shortcut: looks 10 folders up, raise it if pictures are ever nested deeper.
-  for (let i = 0; parent && parent !== root && i < 10; i++) parent = (await fileMeta(parent)).parents?.[0];
-  if (parent !== root) return null;
+  if (!(await inside(root, file.parents?.[0]))) return null;
   const image = await driveFetch(file.thumbnailLink.replace(/=s\d+$/, "=s1600"));
   return /^image\/(png|jpeg|webp|gif)\b/.test(image.headers.get("content-type") ?? "") ? image : null;
 }
@@ -84,6 +106,7 @@ const EXPORTS: Record<string, string> = {
 
 /** File contents as text, for an AI to read. Long files are cut at maxChars. */
 export async function readFile(fileId: string, maxChars = 60_000) {
+  await assertShared(fileId);
   const meta = await fileMeta(fileId);
   let text: string;
   const exportAs = EXPORTS[meta.mimeType];
@@ -144,6 +167,7 @@ export async function createFile(actor: Actor, kind: NewKind, name: string, fold
 
 export async function linkFile(actor: Actor, fileId: string, target: { taskId?: string; noteId?: string; meetingId?: string }) {
   if (!target.taskId && !target.noteId && !target.meetingId) throw new Error("Link to a task, note or meeting");
+  await assertShared(fileId);
   const meta = await fileMeta(fileId);
   return db.$transaction(async (tx) => {
     const link = await tx.driveLink.create({

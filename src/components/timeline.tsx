@@ -15,6 +15,7 @@ import { MentionTextarea } from "./mention-textarea";
 import { Avatar, Byline, firstName, type Founder } from "./people";
 import { btnIcon, btnPrimary, btnPrimarySm, btnSecondary, btnSecondarySm, IMPORTANCE_META, inputCls, KIND_LABEL, labelCls, selectCls, textareaCls } from "./ui";
 import { useAction } from "./use-action";
+import { useRecordForm } from "./use-record-form";
 
 export type EventView = {
   id: string;
@@ -257,32 +258,32 @@ function EventFields({ f, set }: { f: FormState; set: (k: keyof FormState) => (e
   return (
     <>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div>
-          <label className={labelCls}>Type</label>
+        <label className="block">
+          <span className={labelCls}>Type</span>
           <select value={f.kind} onChange={set("kind")} className={`${selectCls} w-full`}>
             {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-        </div>
-        <div>
-          <label className={labelCls}>Importance</label>
+        </label>
+        <label className="block">
+          <span className={labelCls}>Importance</span>
           <select value={f.importance} onChange={set("importance")} className={`${selectCls} w-full`}>
             {Object.entries(IMPORTANCE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
-        </div>
+        </label>
         <div>
           <label className={labelCls}>Date</label>
           <DateInput value={f.date} onChange={set("date")} required aria-label="Date" className={`${selectCls} w-full`} />
         </div>
-        <div>
-          <label className={labelCls}>Time <span className="text-ink-3 font-normal">(optional)</span></label>
+        <label className="block">
+          <span className={labelCls}>Time <span className="text-ink-3 font-normal">(optional)</span></span>
           <TimeInput value={f.time} onChange={set("time")} aria-label="Time" className={`${selectCls} w-full`} />
-        </div>
+        </label>
       </div>
       {f.time && (
-        <div className="max-w-xs">
-          <label className={labelCls}>Time zone where it happens</label>
+        <label className="block max-w-xs">
+          <span className={labelCls}>Time zone where it happens</span>
           <TzSelect value={f.timezone} onChange={(v) => set("timezone")({ target: { value: v } })} />
-        </div>
+        </label>
       )}
     </>
   );
@@ -331,7 +332,7 @@ export function EventEditor({ event: e }: { event: EventView }) {
   const { pending, run } = useAction();
   const v = inputValues(e.startsAt, e.allDay, e.timezone);
   const initial: FormState = { title: e.title, kind: e.kind, importance: e.importance, date: v.date, time: v.time, timezone: e.timezone, location: e.location, url: "", description: e.description, links: eventLinks(e) };
-  const [f, setF] = useState(initial);
+  const { f, setF, changes } = useRecordForm(initial);
   const [editing, setEditing] = useState(false);
   const set = (k: keyof FormState) => (ev: { target: { value: string } }) => setF((s) => ({ ...s, [k]: ev.target.value }));
   if (!editing) {
@@ -348,29 +349,31 @@ export function EventEditor({ event: e }: { event: EventView }) {
     <form
       onSubmit={(ev) => {
         ev.preventDefault();
-        run(() => updateEventAction(String(e.number), { ...f, url: undefined }), "Saved", () => setEditing(false));
+        // Date, time and zone only mean something together.
+        const moved = ["date", "time", "timezone"].some((k) => k in changes) ? { date: f.date, time: f.time, timezone: f.timezone } : {};
+        run(() => updateEventAction(String(e.number), { ...changes, ...moved, url: undefined }), "Saved", () => setEditing(false));
       }}
       className="space-y-3"
     >
-      <div>
-        <label className={labelCls}>Title</label>
+      <label className="block">
+        <span className={labelCls}>Title</span>
         <input value={f.title} onChange={set("title")} className={inputCls} />
-      </div>
+      </label>
       <EventFields f={f} set={set} />
       <div className="grid sm:grid-cols-2 gap-3">
-        <div>
-          <label className={labelCls}>Place</label>
+        <label className="block">
+          <span className={labelCls}>Place</span>
           <input value={f.location} onChange={set("location")} className={inputCls} />
-        </div>
+        </label>
       </div>
       <div>
         <label className={labelCls}>Links</label>
         <LinksField links={f.links ?? []} onChange={(links) => setF((s) => ({ ...s, links }))} />
       </div>
-      <div>
-        <label className={labelCls}>Details</label>
+      <label className="block">
+        <span className={labelCls}>Details</span>
         <textarea value={f.description} onChange={set("description")} rows={4} className={textareaCls} />
-      </div>
+      </label>
       <div className="flex gap-2">
         <button disabled={pending} className={btnPrimary}>Save</button>
         <button type="button" onClick={() => { setF(initial); setEditing(false); }} className={btnSecondary}>Cancel</button>

@@ -65,6 +65,14 @@ export function Markdown({ children, className = "", onToggle }: { children: str
         rehypePlugins={[rehypeNumberCheckboxes]}
         components={{
           a: ({ href, children }) => (href?.startsWith("/") ? <Link href={href}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a>),
+          // Only pictures served by this app load by themselves: a remote one tells its server who looked, and whatever the URL carries.
+          img: ({ src, alt }) =>
+            typeof src === "string" && src.startsWith("/api/drive/image/") ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={src} alt={alt ?? ""} />
+            ) : (
+              <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noreferrer">{alt || String(src ?? "")}</a>
+            ),
           input: ({ type, checked, ...rest }) => {
             if (type !== "checkbox") return <input type={type} />;
             const index = Number((rest as Record<string, unknown>)["data-index"]);

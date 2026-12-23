@@ -14,7 +14,8 @@
     "test:expenses": "tsx --tsconfig tsconfig.json scripts/test-expenses.ts",
     "test:drive-images": "tsx --tsconfig tsconfig.json scripts/test-drive-images.ts",
     "db:restore": "tsx --tsconfig tsconfig.json scripts/restore-backup.ts",
-    "test:backup": "tsx --tsconfig tsconfig.json scripts/test-backup.ts"
+    "test:backup": "tsx --tsconfig tsconfig.json scripts/test-backup.ts",
+    "test:guards": "tsx --tsconfig tsconfig.json scripts/test-guards.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.74",

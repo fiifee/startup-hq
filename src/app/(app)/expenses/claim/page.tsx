@@ -11,7 +11,13 @@ export default async function ClaimPage(props: PageProps<"/expenses/claim">) {
   await requireUser();
   const sp = await props.searchParams;
   const who = typeof sp.who === "string" ? sp.who : "";
-  const sheet = await readExpenses();
+  let sheet: Awaited<ReturnType<typeof readExpenses>>;
+  try {
+    sheet = await readExpenses();
+  } catch (e) {
+    // A claim with no rows would read as "all paid back", so say what failed instead.
+    return <p className="max-w-4xl mx-auto text-sm text-danger">{e instanceof Error ? e.message : String(e)}</p>;
+  }
   const registered = await registeredOn();
   const rows = (sheet?.expenses ?? []).filter((e) => e.paidBy === who && !e.reimbursed).sort((a, b) => a.date.localeCompare(b.date));
   const total = Math.round(rows.reduce((n, e) => n + e.amount, 0) * 100) / 100;

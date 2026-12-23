@@ -13,6 +13,12 @@ import { getGoalDetail } from "@/lib/services/goals";
 import { listFounders } from "@/lib/services/people";
 import { feedItems } from "@/lib/view";
 
+export async function generateMetadata(props: PageProps<"/goals/[number]">) {
+  await requireUser();
+  const x = await getGoalDetail((await props.params).number).catch(() => null);
+  return { title: x ? `G-${x.number} ${x.title}` : "Goal" };
+}
+
 export default async function GoalPage(props: PageProps<"/goals/[number]">) {
   const user = await requireUser();
   const { number } = await props.params;
@@ -56,7 +62,7 @@ export default async function GoalPage(props: PageProps<"/goals/[number]">) {
         <GoalEditor goal={goal} founders={founders} />
       </section>
       <section className={cardCls}>
-        <h2 className={`${h2Cls} px-4 py-3 border-b border-line`}>Tasks <span className="text-ink-3 font-normal">{open.length} open</span></h2>
+        <h2 className={`${h2Cls} px-4 py-3 border-b border-line`}>Tasks <span className="text-ink-3 font-normal">{open.filter((t) => t.status !== "backlog").length} open</span></h2>
         <TaskList tasks={open.map((t) => ({ ...t, goal: null }))} founders={founders} empty="No open tasks for this goal." />
         <div className="p-3 border-t border-line"><QuickAddTask founders={founders} me={user.id} goal={String(goal.number)} /></div>
         {closed.length > 0 && (

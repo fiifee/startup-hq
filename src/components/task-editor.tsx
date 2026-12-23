@@ -12,6 +12,7 @@ import { DrivePicker } from "./drive-picker";
 import { Byline, type Founder } from "./people";
 import { btnDanger, btnPrimary, btnSecondary, btnSmall, formatDate, inputCls, labelCls, relative, selectCls, STATUS_META, textareaCls } from "./ui";
 import { useAction } from "./use-action";
+import { useRecordForm } from "./use-record-form";
 
 type Task = {
   number: number;
@@ -32,7 +33,7 @@ const ymd = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : ""
 export function TaskEditor({ task, founders, goals }: { task: Task; founders: Founder[]; goals: { id: string; number: number; title: string }[] }) {
   const { pending, run } = useAction();
   const goalNumber = (id: string | null) => goals.find((g) => g.id === id)?.number.toString() ?? "";
-  const [f, setF] = useState({
+  const { f, setF, changes, dirty } = useRecordForm({
     goal: goalNumber(task.goalId),
     title: task.title,
     description: task.description,
@@ -42,32 +43,21 @@ export function TaskEditor({ task, founders, goals }: { task: Task; founders: Fo
     due: ymd(task.dueDate),
     tags: task.tags.join(", "),
   });
-  const dirty =
-    f.goal !== goalNumber(task.goalId) ||
-    f.title !== task.title ||
-    f.description !== task.description ||
-    f.status !== task.status ||
-    f.priority !== task.priority ||
-    f.assignee !== (task.assigneeId ?? "") ||
-    f.due !== ymd(task.dueDate) ||
-    f.tags !== task.tags.join(", ");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        const { assignee, due, tags, goal, ...rest } = changes;
         run(
           () =>
             updateTaskAction(String(task.number), {
-              title: f.title,
-              description: f.description,
-              status: f.status,
-              priority: f.priority,
-              assignee: f.assignee || "none",
-              due: f.due || null,
-              tags: f.tags.split(",").map((t) => t.trim()).filter(Boolean),
-              goal: f.goal || null,
+              ...rest,
+              ...(assignee !== undefined ? { assignee: assignee || "none" } : {}),
+              ...(due !== undefined ? { due: due || null } : {}),
+              ...(tags !== undefined ? { tags: tags.split(",").map((t) => t.trim()).filter(Boolean) } : {}),
+              ...(goal !== undefined ? { goal: goal || null } : {}),
             }),
           "Saved",
         );

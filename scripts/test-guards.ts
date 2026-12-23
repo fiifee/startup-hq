@@ -1,0 +1,79 @@
+/**
+ * The rules that keep AI and undo from losing a person's work, against a seeded local database:
+ *   DATABASE_URL=…localhost…/hq npm run test:guards
+ */
+import assert from "node:assert/strict";
+import { dmyToIso } from "@/components/date-input";
+import { ai, human } from "@/lib/actor";
+import { parseDeadline } from "@/lib/deadline";
+import { db } from "@/lib/db";
+import { safeNext } from "@/lib/google-flow";
+import { revertActivity } from "@/lib/services/activity";
+import { createEvent, updateEvent } from "@/lib/services/events";
+import { createMeeting, deleteMeeting, updateMeeting } from "@/lib/services/meetings";
+import { createNote, updateNote } from "@/lib/services/notes";
+import { resolveSuggestion } from "@/lib/services/suggestions";
+import { createTask, updateTask } from "@/lib/services/tasks";
+
+const last = (entityId: string) => db.activity.findFirstOrThrow({ where: { entityId, action: "updated" }, orderBy: { createdAt: "desc" } });
+
+async function main() {
+  if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Runs against a local database only (DATABASE_URL on localhost).");
+  const me = (await db.user.findFirstOrThrow()).id;
+  const person = human(me);
+  const claude = ai(me, "Claude");
+
+  // Undo refuses to roll back past a later change.
+  const task = await createTask(person, { title: "guard: undo" });
+  await updateTask(person, String(task.number), { priority: "high" });
+  const first = await last(task.id);
+  await updateTask(person, String(task.number), { description: "written later" });
+  await assert.rejects(revertActivity(person, first.id), /Undo the later change first/);
+  await revertActivity(person, (await last(task.id)).id);
+  await revertActivity(person, first.id);
+
+  // Accepting an AI tweak to the description leaves the person's title protected.
+  await updateTask(person, String(task.number), { description: "mine" });
+  await updateTask(claude, String(task.number), { description: "tidier" });
+  const s = await db.suggestion.findFirstOrThrow({ where: { entityId: task.id, status: "open" } });
+  await resolveSuggestion(person, s.id, true);
+  await updateTask(claude, String(task.number), { title: "AI title" });
+  assert.equal((await db.task.findUniqueOrThrow({ where: { id: task.id } })).title, "guard: undo");
+
+  const note = await createNote(person, { title: "guard: mine", content: "x" });
+  await assert.rejects(updateNote(claude, note.id, { title: "theirs" }), /person created/);
+
+  const meeting = await createMeeting(person, { title: "guard: meeting", transcript: "as pasted" });
+  await assert.rejects(updateMeeting(claude, meeting.id, { transcript: "rewritten" }), /already has a transcript/);
+
+  // A task dropped with its meeting can be brought back.
+  const proposed = await createTask(claude, { title: "guard: from meeting", status: "proposed", meetingId: meeting.id });
+  await deleteMeeting(person, meeting.id);
+  await revertActivity(person, (await last(proposed.id)).id);
+  assert.equal((await db.task.findUniqueOrThrow({ where: { id: proposed.id } })).status, "proposed");
+
+  const stamp = Date.now();
+  const day1 = await createEvent(person, { title: `Guardcamp ${stamp} day 1`, startsAt: new Date("2031-03-01T10:00:00Z"), endsAt: new Date("2031-03-01T11:00:00Z") });
+  const day2 = await createEvent(person, { title: `Guardcamp ${stamp} day 2`, startsAt: new Date("2031-03-01T12:00:00Z") });
+  assert.equal(day2.duplicate, false);
+  assert.equal((await createEvent(person, { title: `Guardcamp ${stamp} day 1`, startsAt: day1.event.startsAt })).duplicate, true);
+  const moved = await updateEvent(person, String(day1.event.number), { startsAt: new Date("2031-03-05T15:00:00Z") });
+  assert.equal(moved.event.endsAt?.toISOString(), "2031-03-05T16:00:00.000Z");
+
+  assert.equal(safeNext("/tasks?who=me"), "/tasks?who=me");
+  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "https://evil.example"]) assert.equal(safeNext(bad), "/", bad);
+
+  const today = "2026-12-23";
+  const due = (text: string) => parseDeadline(text, today)?.date ?? null;
+  assert.equal(due("Can you review section 3.2 of the deck?"), null);
+  assert.equal(due("kell 14.00 koosolek, saada 28.12"), "2026-12-28");
+  assert.equal(due("send by 5.1"), "2027-01-05");
+  assert.equal(due("ülehommeks palun"), "2026-12-25");
+  assert.equal(due("Vaata 2 nädala pärast uuesti üle"), "2027-01-06");
+  assert.equal(dmyToIso("5.1", new Date(today)), "2027-01-05");
+  assert.equal(dmyToIso("20.12", new Date(today)), "2026-12-20");
+
+  console.log("ok");
+}
+
+main().finally(() => db.$disconnect());

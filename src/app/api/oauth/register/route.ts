@@ -12,12 +12,15 @@ export async function POST(req: Request) {
   }
   const redirectUris = Array.isArray(body.redirect_uris) ? body.redirect_uris.filter((u): u is string => typeof u === "string") : [];
   if (!redirectUris.length) return oauthError("invalid_redirect_uri", "redirect_uris is required");
+  // Anyone can call this, so what gets stored is bounded.
+  if (redirectUris.length > 10 || redirectUris.some((u) => u.length > 1000)) return oauthError("invalid_redirect_uri", "Too many or too long redirect_uris");
   for (const u of redirectUris) {
     try {
       const url = new URL(u);
       const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-      if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback) && !/^[a-z][a-z0-9+.-]*:$/.test(url.protocol)) throw 0;
-      if (url.protocol === "javascript:" || url.protocol === "data:") throw 0;
+      // https, http on this machine, or an app's own scheme (cursor:, vscode:).
+      if (url.protocol === "http:" && !loopback) throw 0;
+      if (["javascript:", "data:", "file:", "vbscript:", "blob:"].includes(url.protocol)) throw 0;
     } catch {
       return oauthError("invalid_redirect_uri", `Not allowed: ${u}`);
     }

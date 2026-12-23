@@ -140,6 +140,17 @@ function reading(c: { fiveHourUsed: number | null; fiveHourResetsAt: Date | null
   return plan === "ultra" ? { startUsed: c.weekUsed, startResets: c.weekResetsAt } : { startUsed: c.fiveHourUsed, startResets: c.fiveHourResetsAt };
 }
 
+/** The result a person accepted for an earlier round of the same repeating task: where the next one starts. */
+export async function lastRound(task: { id: string; title: string; repeat: string }) {
+  if (!task.repeat) return null;
+  const run = await db.aiRun.findFirst({ where: { outcome: "accepted", taskId: { not: task.id }, task: { title: task.title, repeat: task.repeat } }, orderBy: { startedAt: "desc" } });
+  return run?.result ?? null;
+}
+
+/** A person's own open tasks nobody has offered to AI: something to suggest when the queue is empty. */
+export const ownTasks = (userId: string) =>
+  db.task.findMany({ where: { assigneeId: userId, status: "todo", aiSize: "" }, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { number: "asc" }], take: 5, select: { number: true, title: true } });
+
 /** Two people, or a person and the AI, acting at once: the second finds the run already moved. */
 async function move(tx: Prisma.TransactionClient, id: string, from: string, data: Prisma.AiRunUpdateManyMutationInput) {
   if (!(await tx.aiRun.updateMany({ where: { id, outcome: from }, data })).count) throw new Error("Someone else just changed this. Reload and look again.");
@@ -148,6 +159,7 @@ async function move(tx: Prisma.TransactionClient, id: string, from: string, data
 async function myRun(actor: Actor, task: Task) {
   const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
   if (!run || run.outcome || run.userId !== actor.userId) throw new Error(`Claim T-${task.number} first`);
+  if (task.status === "done" || task.status === "dropped") throw new Error(`T-${task.number} was closed (${task.status}) while you worked on it. Nothing to submit.`);
   return run;
 }
 

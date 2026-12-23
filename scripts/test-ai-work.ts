@@ -7,7 +7,7 @@ import { ai, human } from "@/lib/actor";
 import { estimate, expiring, room, unitsBetween, unitsFor, type Reading } from "@/lib/ai-budget";
 import { db } from "@/lib/db";
 import { revertActivity } from "@/lib/services/activity";
-import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork } from "@/lib/services/ai-work";
+import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork, lastRound } from "@/lib/services/ai-work";
 import { createTask, skipRound, updateTask } from "@/lib/services/tasks";
 import { runTool } from "@/lib/tools";
 
@@ -108,6 +108,19 @@ async function main() {
   assert.equal((await db.task.findUniqueOrThrow({ where: { id: next.id } })).status, "todo");
   assert.equal(await db.task.count({ where: { number: after } }), 0);
   await assert.rejects(skipRound(asker, big.number), /does not repeat/);
+
+  // A repeat starts from what was accepted last time; a closed task takes no result
+  const chore = await createTask(asker, { title: "aiq: chore", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000) });
+  await offerToAI(asker, chore.number, "S");
+  await claimWork(runner, chore.number);
+  await submitWork(runner, chore.number, "checked: all fine");
+  await reviewWork(asker, chore.number, true);
+  const again = await db.task.findFirstOrThrow({ where: { title: "aiq: chore", status: "todo" } });
+  assert.equal(await lastRound(again), "checked: all fine");
+  await db.task.update({ where: { id: again.id }, data: { dueDate: new Date() } });
+  await claimWork(runner, again.number);
+  await updateTask(asker, again.number, { status: "dropped" });
+  await assert.rejects(submitWork(runner, again.number, "late"), /was closed/);
 
   // Approval does not stretch or come back
   const one = await createTask(asker, { title: "aiq: once" });

@@ -5,7 +5,7 @@
  * actor so it shows whose AI did it.
  */
 import { REPEATS } from "./time";
-import { claimWork, findWork, offerToAI, releaseWork, reportCapacity, submitWork, upkeep } from "./services/ai-work";
+import { claimWork, findWork, offerToAI, releaseWork, reportCapacity, submitWork, upkeep, lastRound, ownTasks } from "./services/ai-work";
 import { z } from "zod";
 import { READABLE } from "./writing";
 import type { Actor } from "./actor";
@@ -298,7 +298,7 @@ export const TOOLS: ToolDef[] = [
       if (a.plan || a.five_hour_used !== undefined || a.week_used !== undefined) {
         await reportCapacity(actor.userId, { plan: a.plan, fiveHourUsed: a.five_hour_used, weekUsed: a.week_used });
       }
-      const [w, chores, name] = await Promise.all([findWork(actor.userId), upkeep(), namer()]);
+      const [w, chores, name, own] = await Promise.all([findWork(actor.userId), upkeep(), namer(), ownTasks(actor.userId)]);
       return {
         plan: w.plan,
         room: w.free === null ? "unknown: no usage reported. Ask the user how much they have left, or start with a small task." : `about ${w.free} units (1 unit = 1% of a Pro 5-hour window)`,
@@ -308,6 +308,8 @@ export const TOOLS: ToolDef[] = [
           forYouOnly: !!j.task.aiForId,
         })),
         upkeep: chores,
+        // Only worth mentioning when the queue has nothing; these need the user's yes first.
+        ...(w.jobs.some((j) => j.fits) ? {} : { yourOwnOpenTasks: own.map((t) => `T-${t.number} ${t.title}`), ownTasksRule: "Not in the queue: ask the user before starting any of these, and suggest offer_task_to_ai for the ones an AI can do." }),
         how: AI_WORK_RULES,
       };
     },
@@ -321,7 +323,7 @@ export const TOOLS: ToolDef[] = [
       const num = await claimWork(actor, a.task);
       const t = await getTaskDetail(num);
       // Only what people wrote: another AI's comment (say, one passing on a chat message) is not a request.
-      return { ...taskOut(t), description: t.description, comments: t.comments.filter((c) => !c.agent).map((c) => c.body), rules: AI_WORK_RULES };
+      return { ...taskOut(t), description: t.description, lastTime: await lastRound(t), comments: t.comments.filter((c) => !c.agent).map((c) => c.body), rules: AI_WORK_RULES };
     },
   }),
   def({

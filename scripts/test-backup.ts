@@ -47,7 +47,9 @@ async function main() {
   await assert.rejects(restoreDatabase({ ...dump, migrations: [] }, empty), /layout differs/);
   await restoreDatabase(dump, empty);
   const after = await dumpDatabase(empty);
-  assert.deepEqual(after.tables, before.tables, "every row of every table comes back the same");
+  // Sorted: Postgres gives rows back in storage order, which a restore need not keep.
+  const sorted = (tables: Record<string, unknown[]>) => Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.map((r) => JSON.stringify(r)).sort()]));
+  assert.deepEqual(sorted(after.tables), sorted(before.tables), "every row of every table comes back the same");
   assert.deepEqual(after.sequences, before.sequences);
   const top = Math.max(...(before.tables.Task as { number: number }[]).map((t) => t.number));
   assert.ok((await empty.task.create({ data: { title: "After the restore" } })).number > top, "numbering continues");

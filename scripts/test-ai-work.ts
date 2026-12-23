@@ -46,7 +46,7 @@ async function main() {
   const get = async (id: string) => (await aiTasks()).find((t) => t.id === id)!;
 
   // An AI can only suggest handing work over; nobody can take it until a person agrees.
-  const check = await createTask(asker, { title: "aiq: weekly check", repeat: "weekly", dueDate: new Date("2027-01-04"), assignee: users[0].id });
+  const check = await createTask(asker, { title: "aiq: weekly check", repeat: "weekly", dueDate: new Date(Date.now() - 86_400_000), assignee: users[0].id });
   assert.equal((await offerToAI(ai(users[0].id, "Claude"), check.number, "S")).waitingForOk, true);
   await assert.rejects(claimWork(runner, check.number), /not approved/);
   await offerToAI(asker, check.number, "S");
@@ -83,6 +83,14 @@ async function main() {
   const next = await db.task.findFirstOrThrow({ where: { title: "aiq: weekly check", status: "todo" } });
   assert.deepEqual([next.aiSize, next.aiApproved, next.aiRunId], ["S", true, null]);
 
+  // The next round is not offered until it is nearly due
+  assert.equal((await get(next.id)).state, "later");
+  await assert.rejects(claimWork(runner, next.number), /not due/);
+  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
+  assert.equal((await aiTasks(new Date("2027-01-08T09:00:00Z"))).find((t) => t.id === next.id)!.state, "later");
+  assert.equal((await aiTasks(new Date("2027-01-10T09:00:00Z"))).find((t) => t.id === next.id)!.state, "open");
+  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date() } });
+
   // Sent back goes into the queue again
   await claimWork(runner, next.number);
   await submitWork(runner, next.number, "Half done.");
@@ -90,6 +98,7 @@ async function main() {
   assert.equal((await get(next.id)).state, "open");
 
   // "Skip this one": this round dropped, the next added once; undo takes it back
+  await db.task.update({ where: { id: next.id }, data: { dueDate: new Date("2027-01-11") } });
   const after = await skipRound(asker, next.number);
   assert.equal(await db.task.count({ where: { title: "aiq: weekly check", status: "todo" } }), 1);
   assert.equal((await db.task.findFirstOrThrow({ where: { number: after } })).dueDate!.toISOString().slice(0, 10), "2027-01-18");

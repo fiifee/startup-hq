@@ -3,8 +3,8 @@ import { PlanForm, QueueActions, ReviewButtons } from "@/components/ai-work";
 import { CopyButton } from "@/components/settings";
 import { Markdown } from "@/components/markdown";
 import { Avatar, Byline, firstName } from "@/components/people";
-import { cardCls, h1Cls, h2Cls, relative } from "@/components/ui";
-import { current, estimate, expiring, planOf, PLANS, type Reading } from "@/lib/ai-budget";
+import { cardCls, formatDate, h1Cls, h2Cls, relative } from "@/components/ui";
+import { current, estimate, expiring, planOf, PLANS, room, type Reading } from "@/lib/ai-budget";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiTasks, capacities, reviewer, unitsBySize } from "@/lib/services/ai-work";
@@ -41,6 +41,10 @@ function PersonCapacity({ reading }: { reading: Reading }) {
   );
 }
 
+function Takers({ takers }: { takers: string[] }) {
+  return takers.length ? <span className="text-ok">fits {takers.join(", ")}</span> : null;
+}
+
 /** Who has AI capacity to spare, and the work waiting for it. */
 export default async function AiPage() {
   const user = await requireUser();
@@ -57,6 +61,8 @@ export default async function AiPage() {
   const queue = tasks.filter((t) => t.state !== "review");
   const who = (id: string | null) => founders.find((f) => f.id === id);
   const sub = "px-4 py-3 border-b border-line";
+  /** Who has room for something this big, from what their machines reported. */
+  const takers = (cost: number) => founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= cost).map((f) => firstName(f));
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -124,6 +130,8 @@ export default async function AiPage() {
                   {t.repeat && <span>{t.repeat}</span>}
                   {t.state === "running" && t.run && <span className="text-ok">{firstName(who(t.run.userId)!)}&apos;s {t.run.agent} is on it, started {relative(t.run.startedAt)}</span>}
                   {t.state === "unapproved" && <span className="text-warn">an AI suggests this: OK it?</span>}
+                  {t.state === "later" && t.dueDate && <span className="text-ink-3">opens 2 days before {formatDate(t.dueDate, false)}</span>}
+                  {t.state === "open" && !t.aiForId && <Takers takers={takers(units[t.aiSize as keyof typeof units])} />}
                   {t.state === "held" && <span className="text-ink-3">{t.status === "blocked" ? "blocked" : "not confirmed yet"}</span>}
                 </div>
               </div>

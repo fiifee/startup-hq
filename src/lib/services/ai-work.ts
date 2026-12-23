@@ -11,6 +11,8 @@ import { briefNote, briefStaleness } from "./brief";
 import { findTask, updateTask } from "./tasks";
 import { resolveUser } from "./people";
 
+/** A repeating task is offered this long before it is due, not the moment the last round is accepted. */
+const LEAD_MS = 2 * 86_400_000;
 /** A claim nobody finished is open again after this. */
 const LEASE_MS = 6 * 3_600_000;
 const PRIORITY: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -32,7 +34,9 @@ export async function aiTasks(now = new Date()) {
             ? ("running" as const)
             : t.status === "blocked" || t.status === "proposed"
               ? ("held" as const)
-              : ("open" as const);
+              : t.repeat && t.dueDate && +t.dueDate - +now > LEAD_MS
+                ? ("later" as const)
+                : ("open" as const);
       return { ...t, run, state };
     })
     .sort(
@@ -92,7 +96,9 @@ export async function findWork(userId: string, now = new Date()) {
   const [tasks, capacity, units] = await Promise.all([aiTasks(now), db.aiCapacity.findUnique({ where: { userId } }), unitsBySize()]);
   const plan = planOf(capacity?.plan);
   const free = room(capacity, now);
-  let left = free ?? Infinity;
+  // What this person's AI is already working on is spoken for.
+  const busy = tasks.filter((t) => t.state === "running" && t.run?.userId === userId).reduce((n, t) => n + units[t.aiSize as Size], 0);
+  let left = free === null ? Infinity : free - busy;
   const open = tasks.filter((t) => t.state === "open" && (!t.aiForId || t.aiForId === userId));
   // Work meant for this person's AI comes first.
   open.sort((a, b) => Number(!a.aiForId) - Number(!b.aiForId));
@@ -111,7 +117,7 @@ export async function claimWork(actor: Actor, ref: string | number, now = new Da
   const found = await findTask(ref);
   const t = (await aiTasks(now)).find((x) => x.id === found.id);
   if (!t) throw new Error(`T-${found.number} is not offered to AI`);
-  if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet" }[t.state]);
+  if (t.state !== "open") throw new Error({ unapproved: "A person has not approved this yet", review: "Its result is waiting to be checked", running: "Another AI is working on it", held: "It is blocked or not confirmed yet", later: "This round is not due yet" }[t.state]);
   if (t.aiForId && t.aiForId !== userId) throw new Error("This one is for another person's AI");
   const capacity = await db.aiCapacity.findUnique({ where: { userId } });
   await db.$transaction(async (tx) => {

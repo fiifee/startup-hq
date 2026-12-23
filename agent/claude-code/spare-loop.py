@@ -96,7 +96,11 @@ def read_run(output):
             event = json.loads(line)
         except ValueError:
             continue
-        for block in (event.get("message") or {}).get("content") or []:
+        if not isinstance(event, dict):
+            continue
+        # Some events carry "message" as plain text.
+        message = event.get("message") if isinstance(event.get("message"), dict) else {}
+        for block in message.get("content") or []:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "tool_use" and block.get("name") == "mcp__startup-hq__submit_ai_work":

@@ -2,6 +2,7 @@
  * The rules that keep AI and undo from losing a person's work, against a seeded local database:
  *   DATABASE_URL=…localhost…/hq npm run test:guards
  */
+import { nextDue } from "@/lib/time";
 import assert from "node:assert/strict";
 import { dmyToIso } from "@/components/date-input";
 import { ai, human } from "@/lib/actor";
@@ -119,6 +120,16 @@ async function main() {
   await revertActivity(person, (await last(contact.id)).id);
   assert.equal((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).nextDate, null);
   await deleteContact(person, contact.number);
+
+  // A repeating chore: finishing it adds the next one, once.
+  assert.equal(nextDue(new Date("2027-01-31"), "monthly").toISOString().slice(0, 10), "2027-02-28");
+  assert.equal(nextDue(new Date("2026-12-28"), "weekly").toISOString().slice(0, 10), "2027-01-04");
+  await db.task.deleteMany({ where: { title: "guard: VAT return" } });
+  const vat = await createTask(person, { title: "guard: VAT return", dueDate: new Date("2027-01-20"), repeat: "monthly" });
+  for (const status of ["done", "todo", "done"]) await updateTask(person, vat.number, { status });
+  const rounds = await db.task.findMany({ where: { title: "guard: VAT return" }, orderBy: { number: "asc" } });
+  assert.deepEqual(rounds.map((t) => [t.status, t.dueDate!.toISOString().slice(0, 10)]), [["done", "2027-01-20"], ["todo", "2027-02-20"]]);
+  await db.task.deleteMany({ where: { title: "guard: VAT return" } });
 
   console.log("ok");
 }

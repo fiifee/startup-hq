@@ -4,6 +4,7 @@
  * AI can do anything a founder can do in the UI, and every write carries the
  * actor so it shows whose AI did it.
  */
+import { REPEATS } from "./time";
 import { z } from "zod";
 import { READABLE } from "./writing";
 import type { Actor } from "./actor";
@@ -76,7 +77,7 @@ async function namer() {
   return (byId: string | null, agent: string | null) => actorName(founders, byId, agent);
 }
 
-function taskOut(t: { number: number; title: string; status: string; priority: string; dueDate: Date | null; tags: string[]; assignee?: { name: string | null; email: string } | null; createdAgent?: string | null; meetingId?: string | null; goal?: { number: number; title: string } | null }) {
+function taskOut(t: { number: number; title: string; status: string; priority: string; dueDate: Date | null; repeat?: string; tags: string[]; assignee?: { name: string | null; email: string } | null; createdAgent?: string | null; meetingId?: string | null; goal?: { number: number; title: string } | null }) {
   return {
     ref: `T-${t.number}`,
     title: t.title,
@@ -85,6 +86,7 @@ function taskOut(t: { number: number; title: string; status: string; priority: s
     assignee: t.assignee ? (t.assignee.name ?? t.assignee.email) : null,
     due: t.dueDate?.toISOString().slice(0, 10) ?? null,
     tags: t.tags,
+    ...(t.repeat ? { repeat: t.repeat } : {}),
     createdByAI: !!t.createdAgent,
     meetingId: t.meetingId ?? null,
     goal: t.goal ? `G-${t.goal.number} ${t.goal.title}` : null,
@@ -194,6 +196,7 @@ export const TOOLS: ToolDef[] = [
       tags: z.array(z.string()).optional(),
       meeting_id: z.string().optional(),
       goal: goalRef.optional(),
+      repeat: z.enum(REPEATS).optional().describe("For a chore that comes back: finishing it adds the next one, due one period later"),
     },
     run: async (actor, a) =>
       taskOut(
@@ -206,6 +209,7 @@ export const TOOLS: ToolDef[] = [
           status: a.status,
           tags: a.tags,
           meetingId: a.meeting_id,
+          repeat: a.repeat,
           goal: a.goal === undefined ? undefined : String(a.goal),
         }),
       ),
@@ -223,6 +227,7 @@ export const TOOLS: ToolDef[] = [
       priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
       tags: z.array(z.string()).optional(),
       goal: goalRef.nullable().optional().describe('Goal to link, or null to unlink'),
+      repeat: z.union([z.enum(REPEATS), z.literal("")]).optional().describe("How often it comes back; empty stops it"),
       title: z.string().optional(),
       description: z.string().optional().describe(READABLE),
       reason: z.string().optional().describe("Why, shown to the user when it becomes a suggestion"),
@@ -237,6 +242,7 @@ export const TOOLS: ToolDef[] = [
           dueDate: a.due === null ? null : toDate(a.due),
           priority: a.priority,
           tags: a.tags,
+          repeat: a.repeat,
           goal: a.goal === undefined ? undefined : a.goal === null ? null : String(a.goal),
           title: a.title,
           description: a.description,

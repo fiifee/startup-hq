@@ -1,3 +1,5 @@
+import type { Task } from "@prisma/client";
+import { nextDue, REPEATS } from "../time";
 import type { Prisma } from "@prisma/client";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
@@ -85,6 +87,7 @@ export type TaskInput = {
   meetingId?: string | null;
   goal?: string | null;
   eventId?: string | null;
+  repeat?: string;
 };
 
 function checkEnum(value: string | undefined, allowed: readonly string[], name: string) {
@@ -96,6 +99,7 @@ export async function createTask(actor: Actor, input: TaskInput) {
   if (!title) throw new Error("Title is required");
   checkEnum(input.status, TASK_STATUSES, "status");
   checkEnum(input.priority, PRIORITIES, "priority");
+  if (input.repeat) checkEnum(input.repeat, REPEATS, "repeat");
   const assigneeId = await resolveUser(input.assignee ?? null, actor);
   const goalId = (await goalIdFor(input.goal)) ?? null;
   return db.$transaction(async (tx) => {
@@ -107,6 +111,7 @@ export async function createTask(actor: Actor, input: TaskInput) {
         priority: input.priority ?? "normal",
         assigneeId,
         dueDate: input.dueDate ?? null,
+        repeat: input.repeat ?? "",
         tags: (input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
         meetingId: input.meetingId ?? null,
         eventId: input.eventId ?? null,
@@ -149,6 +154,10 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
   if (patch.assignee !== undefined) data.assigneeId = await resolveUser(patch.assignee, actor);
   if (patch.dueDate !== undefined) data.dueDate = patch.dueDate;
   if (patch.goal !== undefined) data.goalId = await goalIdFor(patch.goal);
+  if (patch.repeat !== undefined) {
+    if (patch.repeat) checkEnum(patch.repeat, REPEATS, "repeat");
+    data.repeat = patch.repeat;
+  }
   if (patch.tags !== undefined) data.tags = patch.tags.map((t) => t.trim().toLowerCase()).filter(Boolean);
 
   return db.$transaction(async (tx) => {
@@ -166,9 +175,34 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
       void _a; void _m; void _g;
       task = await tx.task.update({ where: { id: current.id }, data, include });
       await logActivity(tx, actor, "task", task.id, "updated", describeTaskChange(current, task), before);
+      if (data.status === "done" && task.repeat) await addNext(tx, actor, task);
     }
     return { task, suggestionId };
   });
+}
+
+/** The next round of a repeating chore. Finishing the same round again adds nothing. */
+async function addNext(tx: Prisma.TransactionClient, actor: Actor, done: Task) {
+  const dueDate = nextDue(done.dueDate ?? new Date(new Date().toISOString().slice(0, 10)), done.repeat);
+  if (await tx.task.findFirst({ where: { title: done.title, repeat: done.repeat, dueDate } })) return;
+  const next = await tx.task.create({
+    data: {
+      title: done.title,
+      description: done.description,
+      status: "todo",
+      priority: done.priority,
+      assigneeId: done.assigneeId,
+      goalId: done.goalId,
+      tags: done.tags,
+      repeat: done.repeat,
+      dueDate,
+      createdById: done.createdById,
+      createdAgent: done.createdAgent,
+      textById: done.textById,
+      textAgent: done.textAgent,
+    },
+  });
+  await logActivity(tx, actor, "task", next.id, "created", `Created T-${next.number} "${next.title}" (repeats ${next.repeat})`);
 }
 
 function describeTaskChange(a: { number: number; status: string; title: string; assigneeId: string | null; dueDate: Date | null; priority: string; goalId: string | null }, b: typeof a) {

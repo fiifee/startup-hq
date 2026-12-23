@@ -138,6 +138,8 @@ model Task {
   priority    String    @default("normal") // low | normal | high | urgent
   assigneeId  String?
   dueDate     DateTime?
+  // "" | weekly | monthly | quarterly | yearly: finishing the task adds the next one.
+  repeat      String    @default("")
   tags        String[]
   meetingId   String?
   goalId      String?

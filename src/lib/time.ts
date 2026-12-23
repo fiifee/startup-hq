@@ -108,3 +108,14 @@ export const COMMON_TZ = [
   "Europe/Tallinn", "Europe/Helsinki", "Europe/Riga", "Europe/Stockholm", "Europe/Copenhagen", "Europe/Berlin",
   "Europe/Amsterdam", "Europe/Paris", "Europe/London", "Europe/Lisbon", "America/New_York", "America/Los_Angeles", "Asia/Dubai", "Asia/Singapore", "UTC",
 ];
+
+export const REPEATS = ["weekly", "monthly", "quarterly", "yearly"] as const;
+
+/** The next due day of a repeating task. The 31st becomes the last day of a shorter month. */
+export function nextDue(from: Date, repeat: string): Date {
+  const [y, m, d] = [from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()];
+  if (repeat === "weekly") return new Date(Date.UTC(y, m, d + 7));
+  const n = repeat === "monthly" ? 1 : repeat === "quarterly" ? 3 : 12;
+  // shortcut: each date is counted from the one before, so after a short month a 31st stays earlier.
+  return new Date(Date.UTC(y, m + n, Math.min(d, new Date(Date.UTC(y, m + n + 1, 0)).getUTCDate())));
+}

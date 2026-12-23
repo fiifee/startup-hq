@@ -22,6 +22,7 @@ type Task = {
   priority: string;
   assigneeId: string | null;
   dueDate: Date | null;
+  repeat: string;
   tags: string[];
   textById: string | null;
   textAgent: string | null;
@@ -41,6 +42,7 @@ export function TaskEditor({ task, founders, goals }: { task: Task; founders: Fo
     priority: task.priority,
     assignee: task.assigneeId ?? "",
     due: ymd(task.dueDate),
+    repeat: task.repeat,
     tags: task.tags.join(", "),
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -102,7 +104,17 @@ export function TaskEditor({ task, founders, goals }: { task: Task; founders: Fo
         </div>
         <textarea id="description" value={f.description} onChange={set("description")} rows={6} placeholder="Details, links, context. Markdown works." className={textareaCls} />
       </div>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-3 gap-3">
+        <div>
+          <label htmlFor="repeat" className={labelCls}>Repeats</label>
+          <select id="repeat" value={f.repeat} onChange={set("repeat")} className={`${selectCls} w-full`}>
+            <option value="">Once</option>
+            <option value="weekly">Every week</option>
+            <option value="monthly">Every month</option>
+            <option value="quarterly">Every quarter</option>
+            <option value="yearly">Every year</option>
+          </select>
+        </div>
         <div>
           <label htmlFor="goal" className={labelCls}>Goal</label>
           <select id="goal" value={f.goal} onChange={set("goal")} className={`${selectCls} w-full`}>

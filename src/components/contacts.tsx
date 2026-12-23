@@ -55,6 +55,13 @@ type Contact = {
 
 const ymd = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
+/** Only mail, phone and web links: whatever else was typed stays plain text. */
+function reachHref(reach: string) {
+  if (/^[^\s@/:?]+@[^\s@/:?]+\.[^\s@/:?]+$/.test(reach)) return `mailto:${reach}`;
+  if (/^https?:\/\/\S+$/i.test(reach)) return reach;
+  return /^\+?[\d ()-]{5,}$/.test(reach) ? `tel:${reach.replace(/[^\d+]/g, "")}` : null;
+}
+
 export function ContactEditor({ contact: c, founders }: { contact: Contact; founders: Founder[] }) {
   const { pending, run } = useAction();
   const router = useRouter();
@@ -99,7 +106,14 @@ export function ContactEditor({ contact: c, founders }: { contact: Contact; foun
           <DateInput id="c-next" value={f.next} onChange={set("next")} className={`${selectCls} w-full`} />
         </div>
       </div>
-      {field("reach", "Email, phone or link")}
+      <div>
+        {field("reach", "Email, phone or link")}
+        {reachHref(c.reach) && (
+          <a href={reachHref(c.reach)!} target="_blank" rel="noreferrer" className="inline-block mt-1 text-sm underline underline-offset-2 text-ink-2 hover:text-ink">
+            {c.reach.includes("@") ? "Write an email" : /^https?:/i.test(c.reach) ? "Open the link" : "Call"}
+          </a>
+        )}
+      </div>
       <label className="block">
         <span className={labelCls}>About</span>
         <textarea value={f.about} onChange={set("about")} rows={3} placeholder="Who they are and why they matter" className={textareaCls} />

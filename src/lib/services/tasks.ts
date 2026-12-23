@@ -222,6 +222,8 @@ export async function addTaskComment(actor: Actor, ref: string | number, body: s
   if (!text) throw new Error("Comment is empty");
   const c = await db.$transaction(async (tx) => {
     const c = await tx.taskComment.create({ data: { taskId: task.id, body: text, ...by(actor) } });
+    // A comment is movement: the task is no longer "quiet".
+    await tx.task.update({ where: { id: task.id }, data: { updatedAt: new Date() } });
     await logActivity(tx, actor, "task", task.id, "commented", `Commented on T-${task.number}: ${text.slice(0, 80)}`);
     return c;
   });

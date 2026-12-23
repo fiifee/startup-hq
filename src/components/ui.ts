@@ -75,6 +75,13 @@ export function dueLabel(date: Date | string | null): { text: string; tone: "lat
   return { text: `due ${formatDate(d, d.getFullYear() !== today.getFullYear())}`, tone: "normal" };
 }
 
+/** Started or stuck work nobody has touched for a week. */
+export function quietLabel(task: { status: string; updatedAt?: Date | string }): string | null {
+  if (!task.updatedAt || (task.status !== "doing" && task.status !== "blocked")) return null;
+  const days = Math.floor((Date.now() - new Date(task.updatedAt).getTime()) / 86_400_000);
+  return days >= 7 ? `quiet for ${days} days` : null;
+}
+
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   proposed: { label: "Proposed", cls: "border-dashed border-line-strong text-ink-2 bg-transparent" },
   backlog: { label: "Backlog", cls: "border-line text-ink-3 bg-transparent" },

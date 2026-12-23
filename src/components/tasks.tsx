@@ -7,7 +7,7 @@ import { confirmTasksAction, createTaskAction, updateTaskAction } from "@/app/ac
 import { DateInput } from "./date-input";
 import { shortName } from "@/lib/names";
 import { Avatar, Byline, type Founder } from "./people";
-import { btnIcon, btnPrimary, btnPrimarySm, btnSecondarySm, dueLabel, inputCls, PRIORITY_META, selectCls, STATUS_META } from "./ui";
+import { btnIcon, btnPrimary, btnPrimarySm, btnSecondarySm, dueLabel, inputCls, PRIORITY_META, selectCls, STATUS_META, quietLabel } from "./ui";
 import { useAction } from "./use-action";
 
 export type TaskLite = {
@@ -18,6 +18,7 @@ export type TaskLite = {
   priority: string;
   dueDate: Date | null;
   repeat?: string;
+  updatedAt?: Date;
   assigneeId: string | null;
   createdById: string | null;
   createdAgent: string | null;
@@ -48,6 +49,7 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
   const assignee = founders.find((f) => f.id === task.assigneeId);
   const due = task.status === "done" || task.status === "dropped" ? null : dueLabel(task.dueDate);
   const pr = PRIORITY_META[task.priority];
+  const quiet = quietLabel(task);
   // Confirming or dropping folds the row away while the server catches up.
   const [leave, setLeave] = useState(false);
   const decide = (keep: boolean) => {
@@ -68,6 +70,7 @@ export function TaskRow({ task, founders, showConfirm = true }: { task: TaskLite
         <div className="flex items-center gap-2 flex-wrap text-xs mt-0.5">
           {task.createdAgent && <Byline founders={founders} byId={task.createdById} agent={task.createdAgent} size="xs" />}
           {(task.priority === "high" || task.priority === "urgent") && <span className={pr.cls}>{pr.label}</span>}
+          {quiet && <span className="text-warn">{quiet}</span>}
           {task.repeat && <span className="text-ink-3 inline-flex items-center gap-1"><Repeat className="w-3 h-3" aria-hidden />{task.repeat}</span>}
           {due && <span className={due.tone === "late" ? "text-danger font-medium" : due.tone === "soon" ? "text-warn" : "text-ink-2"}>{due.text}</span>}
           {task.goal && <Link href={`/goals/${task.goal.number}`} className="text-ink-2 hover:underline truncate max-w-[220px] inline-flex items-center gap-1"><Target className="w-3 h-3 shrink-0" aria-hidden />{task.goal.title}</Link>}

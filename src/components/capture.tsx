@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CalendarClock, CalendarDays, CheckSquare, FileText, Loader2, Search, X } from "lucide-react";
-import { captureAction, createEventAction, extractEventsAction } from "@/app/actions";
+import { captureAction, createEventAction, extractEventsAction, quickFindAction } from "@/app/actions";
+import type { Hit } from "@/lib/services/quick-find";
 import { guessTitle, looksLikeTranscript, mentionsDate } from "@/lib/capture";
 import { cleanLinks, extractUrls, type EventLink } from "@/lib/links";
 import { EventDrafts, type DraftEvent } from "./capture-events";
@@ -84,6 +85,28 @@ export function Capture({ hasKey, autoAI, color, firstName, userTz }: { hasKey: 
   }, [msgs]);
 
   const value = text.trim();
+  // Matches for a short single line; the arrows pick one, Enter opens it.
+  const [found, setFound] = useState<{ q: string; hits: Hit[] }>({ q: "", hits: [] });
+  const [sel, setSel] = useState(-1);
+  const query = open && !text.includes("\n") && value.length >= 2 && value.length <= 60 ? value : "";
+  const hits = query && found.q === query && !drafts ? found.hits : [];
+  useEffect(() => {
+    if (!query) return;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await quickFindAction(query);
+        setFound({ q: query, hits: next });
+        // A typed ref such as T-12 means "take me there".
+        setSel(next.length === 1 && next[0].ref.replace("-", "").toLowerCase() === query.replace(/[-\s]/g, "").toLowerCase() ? 0 : -1);
+      } catch {}
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const go = (hit: Hit) => {
+    setOpen(false);
+    setText("");
+    router.push(hit.href);
+  };
   const transcript = looksLikeTranscript(value);
   const singleLine = !value.includes("\n");
   const datey = !transcript && mentionsDate(value) && (!singleLine || value.length > 60);
@@ -239,6 +262,15 @@ export function Capture({ hasKey, autoAI, color, firstName, userTz }: { hasKey: 
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setOpen(false);
+                    if (hits.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                      e.preventDefault();
+                      setSel((i) => Math.max(-1, Math.min(hits.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))));
+                      return;
+                    }
+                    if (e.key === "Enter" && hits[sel] && !e.shiftKey) {
+                      e.preventDefault();
+                      return go(hits[sel]);
+                    }
                     if (e.key === "Enter" && ((e.metaKey || e.ctrlKey) || (!e.shiftKey && !text.includes("\n")))) {
                       e.preventDefault();
                       run(fallback);
@@ -251,6 +283,18 @@ export function Capture({ hasKey, autoAI, color, firstName, userTz }: { hasKey: 
                 />
                 <button aria-label="Close" onClick={() => setOpen(false)} className="p-1.5 rounded-md text-ink-3 hover:text-ink hover:bg-sunken"><X className="w-4 h-4" /></button>
               </div>
+              {hits.length > 0 && (
+                <ul aria-label="Matches" className="border-y border-line py-1">
+                  {hits.map((h, i) => (
+                    <li key={h.href}>
+                      <button onClick={() => go(h)} aria-current={i === sel || undefined} className={`w-full flex items-center gap-2 text-left text-sm rounded-md px-2 h-8 ${i === sel ? "bg-accent-soft" : "hover:bg-sunken"}`}>
+                        <span className="ref w-16 shrink-0">{h.ref}</span>
+                        <span className="truncate">{h.title}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {drafts ? (
                 <div className="space-y-2">
                   <EventDrafts drafts={drafts} setDrafts={setDrafts} userTz={userTz} />

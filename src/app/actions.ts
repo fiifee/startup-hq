@@ -41,6 +41,7 @@ import { generateWeeklySummary } from "@/lib/services/weekly";
 import { isTheme } from "@/lib/themes";
 import { resetCalendar } from "@/lib/services/calendar";
 import { draftUpdate } from "@/lib/services/update";
+import { quickFind } from "@/lib/services/quick-find";
 import { createContact, deleteContact, logContact, updateContact } from "@/lib/services/contacts";
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
@@ -324,6 +325,12 @@ export async function logContactAction(ref: string, f: { body: string; nextStep:
 export async function deleteContactAction(ref: string) {
   const { actor } = await me();
   return attempt(() => deleteContact(actor, ref));
+}
+
+/** Read-only, so no revalidation and no background work. */
+export async function quickFindAction(q: string) {
+  await requireUser();
+  return quickFind(q.slice(0, 100));
 }
 
 export async function draftUpdateAction() {

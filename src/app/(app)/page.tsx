@@ -67,6 +67,7 @@ export default async function Home() {
   // Capacity about to be lost, while there is work it could take.
   const spare = expiring(myCapacity);
   const aiOpen = aiQueue.filter((t) => t.state === "open" && (!t.aiForId || t.aiForId === user.id)).length;
+  const aiHanded = aiQueue.filter((t) => t.state === "open" && t.aiForId === user.id).length;
   const away = await sinceLastVisit(user.id);
   const awayAt = formatWhen(away.since, false, user.timezone).main;
   // The server runs on UTC, so the hour is read in the viewer's own zone.
@@ -108,6 +109,12 @@ export default async function Home() {
             <Markdown className="text-sm text-ink-2">{weeklyPreview}</Markdown>
           </Link>
         </section>
+      )}
+
+      {aiHanded > 0 && (
+        <p className="text-sm text-ink-2">
+          {aiHanded} task{aiHanded === 1 ? " was" : "s were"} handed to your AI. Tell it “find what needs tokens”. <Link href="/ai" className="underline">See the queue</Link>
+        </p>
       )}
 
       {spare && aiOpen > 0 && (

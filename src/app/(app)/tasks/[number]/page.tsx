@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { handOverFacts } from "@/lib/services/ai-work";
 import { Markdown } from "@/components/markdown";
 import { GiveToAI, ReviewButtons } from "@/components/ai-work";
 import { notFound } from "next/navigation";
@@ -43,6 +44,7 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
     }),
   ]);
 
+  const aiFacts = await handOverFacts(user.id, founders);
   const aiRun = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
 
   return (
@@ -92,7 +94,7 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
                 <ReviewButtons taskRef={String(task.number)} />
               </div>
             )}
-            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} seen={task.updatedAt.toISOString()} founders={founders} />
+            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} seen={task.updatedAt.toISOString()} facts={aiFacts} founders={founders} />
           </div>
         )}
       </section>

@@ -11,7 +11,7 @@ import { btnPrimarySm, btnSecondarySm, btnSmall, inputCls, selectCls } from "./u
 import { useAction } from "./use-action";
 
 /** "Give to AI": how big, and whose AI. Saves as soon as it is picked. */
-export function GiveToAI({ taskRef, size, forId, approved, seen, founders }: { taskRef: string; size: string; forId: string | null; approved: boolean; seen: string; founders: Founder[] }) {
+export function GiveToAI({ taskRef, size, forId, approved, seen, founders, facts }: { taskRef: string; size: string; forId: string | null; approved: boolean; seen: string; founders: Founder[]; facts: Record<string, { cost: string; room: string[] }> }) {
   const { pending, run } = useAction();
   const save = (s: string, who: string) => run(() => offerToAIAction(taskRef, s, who, seen), s ? "In the AI queue" : "Taken out of the AI queue");
   return (
@@ -34,6 +34,12 @@ export function GiveToAI({ taskRef, size, forId, approved, seen, founders }: { t
         <button disabled={pending} onClick={() => save(size, forId ?? "")} className={btnPrimarySm}>
           <Check className="w-3.5 h-3.5" aria-hidden /> OK for AI
         </button>
+      )}
+      {size && facts[size] && (
+        <span className="basis-full text-xs text-ink-3">
+          {facts[size].cost}
+          {facts[size].room.length > 0 && <span className="text-ok"> · room right now: {facts[size].room.join(", ")}</span>}
+        </span>
       )}
     </div>
   );

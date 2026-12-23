@@ -203,6 +203,21 @@ export const reviewer = (t: { assigneeId: string | null; createdById: string | n
 /** What in the queue waits on this person: results to check, and hand-overs an AI suggested on their tasks. */
 export const aiForMe = (tasks: AiTask[], userId: string) => tasks.filter((t) => (t.state === "review" || t.state === "unapproved") && reviewer(t) === userId);
 
+/** What a task of each size would cost this person, and who has room for it now. */
+export async function handOverFacts(userId: string, founders: { id: string; name: string | null; email: string }[]) {
+  const [rows, units] = await Promise.all([capacities(), unitsBySize()]);
+  const plan = planOf(rows.find((r) => r.userId === userId)?.plan);
+  return Object.fromEntries(
+    (Object.keys(units) as Size[]).map((s) => [
+      s,
+      {
+        cost: estimate(units[s], plan).text,
+        room: founders.filter((f) => (room(rows.find((r) => r.userId === f.id) ?? null) ?? 0) >= units[s]).map((f) => (f.name ?? f.email).split(/[ @]/)[0]),
+      },
+    ]),
+  );
+}
+
 /** Upkeep any AI can do with its own tools when the queue is empty. Nothing here needs approval: it only drafts or summarises. */
 export async function upkeep() {
   const [meetings, brief] = await Promise.all([
@@ -212,6 +227,6 @@ export async function upkeep() {
   const stale = await briefStaleness(brief.id);
   return [
     ...meetings.map((m) => `Summarise the meeting "${m.title}" (get_meeting ${m.id}, then save_meeting_outcome). About a Small job.`),
-    ...(stale.changes.length >= 10 ? [`Bring the company brief up to date: ${stale.changes.length} changes since it was last looked at (get_brief). About a Small job.`] : []),
+    ...(stale.changes.length >= 10 ? [`Bring the company brief up to date: ${stale.changes.length >= 200 ? "many" : stale.changes.length} changes since it was last looked at (get_brief). About a Small job.`] : []),
   ];
 }

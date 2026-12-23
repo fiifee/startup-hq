@@ -2,7 +2,7 @@
  * The shared queue for spare AI capacity. Startup HQ never runs anything itself and never
  * sees anyone's login: each person's own AI asks what needs doing, takes a task and reports back.
  */
-import type { Task } from "@prisma/client";
+import type { Prisma, Task } from "@prisma/client";
 import { estimate, isSize, planOf, room, unitsBetween, unitsFor, type Plan, type Size } from "../ai-budget";
 import { by, isAI, type Actor } from "../actor";
 import { db } from "../db";
@@ -57,10 +57,12 @@ export async function unitsBySize(): Promise<Record<Size, number>> {
 export const capacities = () => db.aiCapacity.findMany();
 
 /** Offer a task to the queue, or take it back with an empty size. A person's offer is live at once. */
-export async function offerToAI(actor: Actor, ref: string | number, size: string, forWho?: string | null) {
+export async function offerToAI(actor: Actor, ref: string | number, size: string, forWho?: string | null, seen?: string) {
   if (size && !isSize(size)) throw new Error("Size must be S, M, L or XL");
   const task = await findTask(ref);
   if (size && (task.status === "done" || task.status === "dropped")) throw new Error(`T-${task.number} is already ${task.status}`);
+  // `seen` is the task as the person's page showed it: their OK is for that text.
+  if (size && seen && task.updatedAt.toISOString() !== seen) throw new Error("The task changed since you opened it. Read it again, then OK it.");
   const aiForId = forWho === undefined ? (size ? task.aiForId : null) : await resolveUser(forWho || null, actor);
   // An AI may suggest the hand-over; a person says yes. Otherwise text from outside could set AIs to work.
   const aiApproved = !!size && (!isAI(actor) || (task.aiApproved && task.aiSize === size && task.aiForId === aiForId));
@@ -79,7 +81,9 @@ export async function reportCapacity(userId: string, r: Report) {
     if (v !== undefined && v !== null && !(v >= 0 && v <= 100)) throw new Error("Percentages run from 0 to 100");
   }
   const read = [r.fiveHourUsed, r.weekUsed].some((v) => v !== undefined && v !== null);
-  const data = { ...r, ...(r.plan ? { plan: planOf(r.plan) } : {}), ...(r.keep !== undefined ? { keep: Math.round(r.keep) } : {}), ...(read ? { reportedAt: new Date() } : {}) };
+  // A figure given without its reset time must not inherit an old, past one.
+  const stale = { ...(r.fiveHourUsed != null && !r.fiveHourResetsAt ? { fiveHourResetsAt: null } : {}), ...(r.weekUsed != null && !r.weekResetsAt ? { weekResetsAt: null } : {}) };
+  const data = { ...r, ...stale, ...(r.plan ? { plan: planOf(r.plan) } : {}), ...(r.keep !== undefined ? { keep: Math.round(r.keep) } : {}), ...(read ? { reportedAt: new Date() } : {}) };
   return db.aiCapacity.upsert({ where: { userId }, update: data, create: { userId, ...data } });
 }
 
@@ -136,6 +140,11 @@ function reading(c: { fiveHourUsed: number | null; fiveHourResetsAt: Date | null
   return plan === "ultra" ? { startUsed: c.weekUsed, startResets: c.weekResetsAt } : { startUsed: c.fiveHourUsed, startResets: c.fiveHourResetsAt };
 }
 
+/** Two people, or a person and the AI, acting at once: the second finds the run already moved. */
+async function move(tx: Prisma.TransactionClient, id: string, from: string, data: Prisma.AiRunUpdateManyMutationInput) {
+  if (!(await tx.aiRun.updateMany({ where: { id, outcome: from }, data })).count) throw new Error("Someone else just changed this. Reload and look again.");
+}
+
 async function myRun(actor: Actor, task: Task) {
   const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
   if (!run || run.outcome || run.userId !== actor.userId) throw new Error(`Claim T-${task.number} first`);
@@ -153,7 +162,7 @@ export async function submitWork(actor: Actor, ref: string | number, result: str
   const after = reading(await db.aiCapacity.findUnique({ where: { userId } }), planOf(run.plan), now);
   const sameWindow = !!run.startResets && +run.startResets === +(after.startResets ?? 0);
   await db.$transaction(async (tx) => {
-    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: "submitted", endedAt: now, result: text.slice(0, 20_000), units: sameWindow ? unitsBetween(planOf(run.plan), run.startUsed, after.startUsed) : null } });
+    await move(tx, run.id, "", { outcome: "submitted", endedAt: now, result: text.slice(0, 20_000), units: sameWindow ? unitsBetween(planOf(run.plan), run.startUsed, after.startUsed) : null });
     await tx.taskComment.create({ data: { taskId: task.id, body: text.slice(0, 20_000), ...by(actor) } });
     await logActivity(tx, actor, "task", task.id, "commented", `Finished T-${task.number} for checking: ${text.slice(0, 80)}`);
   });
@@ -166,7 +175,7 @@ export async function releaseWork(actor: Actor, ref: string | number, why: strin
   if (!run || run.outcome) throw new Error(`Nobody is working on T-${task.number}`);
   if (isAI(actor) && run.userId !== actor.userId) throw new Error("Another person's AI has this one");
   await db.$transaction(async (tx) => {
-    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: "released", endedAt: new Date(), result: why.trim().slice(0, 2000) } });
+    await move(tx, run.id, "", { outcome: "released", endedAt: new Date(), result: why.trim().slice(0, 2000) });
     await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
     if (why.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: `Gave this back: ${why.trim().slice(0, 2000)}`, ...by(actor) } });
   });
@@ -180,7 +189,7 @@ export async function reviewWork(actor: Actor, ref: string | number, accept: boo
   const run = task.aiRunId ? await db.aiRun.findUnique({ where: { id: task.aiRunId } }) : null;
   if (run?.outcome !== "submitted") throw new Error(`T-${task.number} has no result to check`);
   await db.$transaction(async (tx) => {
-    await tx.aiRun.update({ where: { id: run.id }, data: { outcome: accept ? "accepted" : "sent_back" } });
+    await move(tx, run.id, "submitted", { outcome: accept ? "accepted" : "sent_back" });
     await tx.task.update({ where: { id: task.id }, data: { aiRunId: null } });
     if (note.trim()) await tx.taskComment.create({ data: { taskId: task.id, body: note.trim().slice(0, 2000), ...by(actor) } });
   });

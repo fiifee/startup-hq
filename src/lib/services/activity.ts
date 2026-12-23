@@ -73,8 +73,8 @@ export async function revertActivity(actor: Actor, activityId: string) {
       if (a.action === "created") {
         await tx.task.update({ where: { id: a.entityId }, data: { status: "dropped" } });
       } else {
-        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, aiRunId: _r, ...fields } = before as Record<string, unknown>;
-        void _id; void _n; void _c; void _u; void _x; void _r;
+        const { id: _id, number: _n, createdAt: _c, updatedAt: _u, nextId: _x, aiRunId: _r, aiSize: _s, aiForId: _f, aiApproved: _o, ...fields } = before as Record<string, unknown>;
+        void _id; void _n; void _c; void _u; void _x; void _r; void _s; void _f; void _o;
         const now = await tx.task.findUnique({ where: { id: a.entityId } });
         // Undoing "done" or "skip" also takes back the round it added.
         const closed = (s: unknown) => s === "done" || s === "dropped";
@@ -84,6 +84,8 @@ export async function revertActivity(actor: Actor, activityId: string) {
           data: {
             ...fields,
             ...(clear ? { nextId: null } : {}),
+            // Undo restores the task, never an offer to AI; older wording needs a new OK.
+            ...(now && (fields.title !== now.title || fields.description !== now.description) ? { aiApproved: false } : {}),
             dueDate: fields.dueDate ? new Date(fields.dueDate as string) : null,
             completedAt: fields.completedAt ? new Date(fields.completedAt as string) : null,
           } as Prisma.TaskUncheckedUpdateInput,

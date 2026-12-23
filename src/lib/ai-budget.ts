@@ -45,8 +45,10 @@ export type Reading = {
 
 /** What a reading says now: a window that has reset since is empty again. */
 export function current(r: Reading, now = new Date()) {
-  const live = (used: number | null, resets: Date | null) => (used === null ? null : resets && resets <= now ? 0 : used);
-  return { fiveHour: live(r.fiveHourUsed, r.fiveHourResetsAt), week: live(r.weekUsed, r.weekResetsAt) };
+  // Without a reset time, a figure is good for as long as its window could last.
+  const live = (used: number | null, resets: Date | null, hours: number) =>
+    used === null ? null : resets ? (resets <= now ? 0 : used) : r.reportedAt && +now - +r.reportedAt > hours * 3_600_000 ? null : used;
+  return { fiveHour: live(r.fiveHourUsed, r.fiveHourResetsAt, 5), week: live(r.weekUsed, r.weekResetsAt, 7 * 24) };
 }
 
 /**

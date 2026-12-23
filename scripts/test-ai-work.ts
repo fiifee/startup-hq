@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { revertActivity } from "@/lib/services/activity";
 import { aiTasks, claimWork, findWork, offerToAI, releaseWork, reportCapacity, reviewWork, submitWork } from "@/lib/services/ai-work";
 import { createTask, skipRound, updateTask } from "@/lib/services/tasks";
+import { runTool } from "@/lib/tools";
 
 const now = new Date("2026-12-23T12:00:00Z");
 const reading = (r: Partial<Reading>): Reading => ({ plan: "pro", keep: 20, fiveHourUsed: null, fiveHourResetsAt: null, weekUsed: null, weekResetsAt: null, reportedAt: now, ...r });
@@ -107,6 +108,25 @@ async function main() {
   assert.equal((await db.task.findUniqueOrThrow({ where: { id: next.id } })).status, "todo");
   assert.equal(await db.task.count({ where: { number: after } }), 0);
   await assert.rejects(skipRound(asker, big.number), /does not repeat/);
+
+  // Approval does not stretch or come back
+  const one = await createTask(asker, { title: "aiq: once" });
+  await offerToAI(asker, one.number, "S");
+  await updateTask(ai(users[0].id, "Claude"), one.number, { repeat: "weekly" });
+  assert.equal((await get(one.id)).state, "unapproved");
+  await assert.rejects(offerToAI(asker, one.number, "S", null, new Date(0).toISOString()), /changed since/);
+  await offerToAI(asker, one.number, "S");
+  await updateTask(asker, one.number, { priority: "high" });
+  const priority = await db.activity.findFirstOrThrow({ where: { entityId: one.id, action: "updated" }, orderBy: { createdAt: "desc" } });
+  await offerToAI(asker, one.number, "");
+  await revertActivity(asker, priority.id);
+  assert.equal((await db.task.findUniqueOrThrow({ where: { id: one.id } })).aiSize, "", "undo does not requeue");
+  await assert.rejects(runTool(ai(users[1].id, "Usage"), "list_tasks", {}), /only report/);
+
+  // A figure without a reset time replaces the old window
+  await reportCapacity(users[1].id, { fiveHourUsed: 90, fiveHourResetsAt: new Date(Date.now() - 1000) });
+  await reportCapacity(users[1].id, { fiveHourUsed: 90 });
+  assert.equal((await findWork(users[1].id)).free, 0);
 
   await clean();
   for (const o of others) await db.task.update({ where: { id: o.id }, data: { aiSize: o.aiSize } });

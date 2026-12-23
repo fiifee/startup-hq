@@ -183,6 +183,7 @@ export function ApiTokens({ tokens, mcpUrl }: { tokens: { id: string; name: stri
         <div className="flex-1 min-w-[140px]">
           <label htmlFor="tagent" className={labelCls}>AI name shown on its work</label>
           <input id="tagent" value={agent} onChange={(e) => setAgent(e.target.value)} className={inputCls} />
+          <p className="text-xs text-ink-3 mt-1">“Usage” makes a token that can only report AI usage.</p>
         </div>
         <button disabled={pending} className={btnPrimary}>Create token</button>
       </form>

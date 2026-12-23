@@ -75,7 +75,7 @@ export default async function TaskPage(props: PageProps<"/tasks/[number]">) {
         <TaskEditor task={task} founders={founders} goals={goals} />
         {task.status !== "done" && task.status !== "dropped" && (
           <div className="mt-4 pt-4 border-t border-line">
-            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} founders={founders} />
+            <GiveToAI taskRef={String(task.number)} size={task.aiSize} forId={task.aiForId} approved={task.aiApproved} seen={task.updatedAt.toISOString()} founders={founders} />
           </div>
         )}
       </section>

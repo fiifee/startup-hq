@@ -129,13 +129,13 @@ export default async function AiPage() {
                   {t.aiForId && <span>for {firstName(who(t.aiForId)!)}&apos;s AI</span>}
                   {t.repeat && <span>{t.repeat}</span>}
                   {t.state === "running" && t.run && <span className="text-ok">{firstName(who(t.run.userId)!)}&apos;s {t.run.agent} is on it, started {relative(t.run.startedAt)}</span>}
-                  {t.state === "unapproved" && <span className="text-warn">an AI suggests this: OK it?</span>}
+                  {t.state === "unapproved" && <span className="text-warn">an AI suggests this</span>}
                   {t.state === "later" && t.dueDate && <span className="text-ink-3">opens 2 days before {formatDate(t.dueDate, false)}</span>}
                   {t.state === "open" && !t.aiForId && <Takers takers={takers(units[t.aiSize as keyof typeof units])} />}
                   {t.state === "held" && <span className="text-ink-3">{t.status === "blocked" ? "blocked" : "not confirmed yet"}</span>}
                 </div>
               </div>
-              <QueueActions taskRef={String(t.number)} running={t.state === "running"} approved={t.aiApproved} size={t.aiSize} forId={t.aiForId} />
+              <QueueActions taskRef={String(t.number)} running={t.state === "running"} approved={t.aiApproved} />
             </li>
           ))}
         </ul>

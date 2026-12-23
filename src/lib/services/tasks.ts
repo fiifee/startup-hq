@@ -145,8 +145,7 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
 
   const protectedText = isAI(actor) && !current.textAgent && Object.keys(textChange).length > 0;
   if (!protectedText && Object.keys(textChange).length) Object.assign(data, textChange, by(actor, "text"));
-  // The OK to hand this to an AI was for the wording a person saw.
-  if (isAI(actor) && (data.title !== undefined || data.description !== undefined) && current.aiSize) data.aiApproved = false;
+
 
   if (patch.status !== undefined && patch.status !== current.status) {
     data.status = patch.status;
@@ -161,6 +160,12 @@ export async function updateTask(actor: Actor, ref: string | number, patch: Task
     data.repeat = patch.repeat;
   }
   if (patch.tags !== undefined) data.tags = patch.tags.map((t) => t.trim().toLowerCase()).filter(Boolean);
+
+  // The OK to hand this to an AI was for this wording, this once: an AI changing either,
+  // or reopening it, needs a new one.
+  const closed = current.status === "done" || current.status === "dropped";
+  const stretched = data.title !== undefined || data.description !== undefined || (!!data.repeat && data.repeat !== current.repeat) || (closed && data.status !== undefined);
+  if (isAI(actor) && current.aiSize && stretched) data.aiApproved = false;
 
   return db.$transaction(async (tx) => {
     let suggestionId: string | null = null;

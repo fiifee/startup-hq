@@ -6,7 +6,8 @@ Everyone runs their own Claude on their own plan. Startup HQ holds the queue and
    `claude mcp add --transport http startup-hq https://<your-app>/api/mcp`, then `/mcp` to sign in.
 2. **Add the skill:** copy `skills/spare-tokens` into `~/.claude/skills/`.
 3. **Report your usage** (optional, but it makes the estimates fit you). Make a personal token in
-   Startup HQ under Settings, then in `~/.claude/settings.json`:
+   Startup HQ under Settings and give it the AI name **Usage**: such a token can report usage
+   and nothing else, which matters because commands your AI runs can read it. Then in `~/.claude/settings.json`:
 
    ```json
    {
